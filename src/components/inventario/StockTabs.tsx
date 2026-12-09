@@ -79,16 +79,6 @@ export function StockTabs({
       <div className="flex w-fit rounded-md border border-c24-border p-1">
         <button
           type="button"
-          onClick={() => setTab("resumen")}
-          className={clsx(
-            "rounded-md px-4 py-1.5 text-sm font-medium transition",
-            tab === "resumen" ? "bg-c24-navy text-white" : "text-c24-text-muted hover:text-c24-navy",
-          )}
-        >
-          Resumen
-        </button>
-        <button
-          type="button"
           onClick={() => setTab("zonas")}
           className={clsx(
             "rounded-md px-4 py-1.5 text-sm font-medium transition",
@@ -96,6 +86,16 @@ export function StockTabs({
           )}
         >
           Zonas ({zones.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("resumen")}
+          className={clsx(
+            "rounded-md px-4 py-1.5 text-sm font-medium transition",
+            tab === "resumen" ? "bg-c24-navy text-white" : "text-c24-text-muted hover:text-c24-navy",
+          )}
+        >
+          Resumen
         </button>
       </div>
 

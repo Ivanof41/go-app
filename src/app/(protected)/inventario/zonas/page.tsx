@@ -15,7 +15,8 @@ export default async function ZonasPage({ searchParams }: { searchParams: Promis
     getSensorOptions(),
     getAccessoryOptions(),
   ]);
-  const initialTab = tab === "zonas" ? "zonas" : "resumen";
+  // Zonas (la maqueta) es la pestaña por defecto; ?tab=resumen abre el Resumen.
+  const initialTab = tab === "resumen" ? "resumen" : "zonas";
 
   const allStock = zones.flatMap((z) => z.stock);
   const totalCost = allStock.reduce((sum, s) => sum + ((s.purchasePrice ?? 0) + s.accessoriesCost) * s.quantity, 0);
