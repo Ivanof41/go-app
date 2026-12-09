@@ -3,7 +3,12 @@
 import { createElement, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Plus } from "lucide-react";
-import { getSensorTypeIcon } from "@/lib/inventario/sensor-types";
+import {
+  SENSOR_TYPE_FAMILIES,
+  getSensorTypeFamily,
+  getSensorTypeIcon,
+  getSensorTypeLabel,
+} from "@/lib/inventario/sensor-types";
 import { formatEuro } from "@/lib/inventario/format";
 import { TOP_ROW, huecoLabel } from "@/lib/inventario/shelves";
 import { renameZoneRowAction } from "@/app/(protected)/inventario/zonas/actions";
@@ -17,6 +22,7 @@ export type ShelfItem = {
   itemId: string;
   itemName: string;
   itemType: string;
+  technology: string | null;
   quantity: number;
   purchasePrice: number | null;
   salePrice: number | null;
@@ -48,6 +54,23 @@ export function groupByFurniture(zones: ShelfZone[]): { key: string; title: stri
     else groups.push({ key: name ? `f-${name}` : `z-${zone.id}`, title: name || null, modules: [zone] });
   }
   return groups;
+}
+
+// Leyenda de colores: solo las categorías que de verdad hay en stock.
+export function ShelfLegend({ zones }: { zones: ShelfZone[] }) {
+  const present = new Set(zones.flatMap((z) => z.stock.map((s) => getSensorTypeFamily(s.itemType).key)));
+  const families = SENSOR_TYPE_FAMILIES.filter((f) => present.has(f.key));
+  if (families.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      {families.map((f) => (
+        <span key={f.key} className="flex items-center gap-1.5 text-xs text-c24-text-muted">
+          <span className={clsx("h-2.5 w-2.5 rounded-full", f.dot)} />
+          {f.label}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 // Dibujo de un mueble: los módulos van uno al lado del otro en una grilla compartida para
@@ -290,13 +313,34 @@ function HuecoLabel({ zone, row }: { zone: ShelfZone; row: number }) {
   );
 }
 
-// "SDM630MCT LoRaWAN · Contador eléctrico trifásico" → "SDM630MCT LoRaWAN";
-// "ESCT-T24-100A/5A Transformador de corriente" → "ESCT-T24-100A/5A". El nombre completo
-// va en el tooltip — en la caja solo cabe el modelo.
-function shortName(name: string) {
-  const [beforeDot] = name.split(" · ");
-  if (beforeDot !== name) return beforeDot;
-  return name.split(" ")[0] || name;
+const LABEL_MAX = 28; // ~2 líneas de la caja
+const TOKEN_MAX = 15; // lo que cabe en una línea
+
+// Parte reconocible del nombre, sin "…": el modelo (lo que va antes de " · ") o, si el
+// nombre no tiene modelo, sus primeras palabras. Se arma palabra a palabra hasta que no
+// quepa más, y un código demasiado largo para una línea se corta por un guion o una
+// barra, no a mitad de carácter:
+//   "SDM630MCT LoRaWAN · Contador eléctrico trifásico" → "SDM630MCT LoRaWAN"
+//   "ESCT-T24-150A/5A Transformador de corriente Toroidal" → "ESCT-T24-150A"
+//   "Alimentador enchufable 12 V 1 A" → "Alimentador enchufable 12 V"
+// El nombre completo va en el tooltip.
+export function shortLabel(name: string) {
+  const base = name.split(" · ")[0].replace(/\s*\([^)]*\)/g, "").trim() || name;
+  let label = "";
+  for (const raw of base.split(/\s+/)) {
+    let word = raw;
+    if (word.length > TOKEN_MAX) {
+      const cut = Math.max(...["-", "/", "."].map((sep) => word.lastIndexOf(sep, TOKEN_MAX)));
+      word = word.slice(0, cut > 0 ? cut : TOKEN_MAX);
+    }
+    const next = label ? `${label} ${word}` : word;
+    if (next.length > LABEL_MAX) break;
+    label = next;
+    if (word !== raw) break; // se cortó un código: lo que sigue ya no aporta
+  }
+  // Sin palabras de enlace colgando al final ("Conversor RS485 a" → "Conversor RS485").
+  label = label.replace(/(\s+(a|al|de|del|y|e|o|con|para|en|la|el|los|las))+$/i, "");
+  return label || base.slice(0, TOKEN_MAX);
 }
 
 function ItemBox({ item }: { item: ShelfItem }) {
@@ -304,6 +348,8 @@ function ItemBox({ item }: { item: ShelfItem }) {
   const [dragging, setDragging] = useState(false);
   const [tooltipPos, setTooltipPos] = useState<{ top: number; left: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const family = getSensorTypeFamily(item.itemType);
+  const subtitle = item.technology ?? (item.kind === "accessory" ? "Accesorio" : null);
 
   function handleEnter() {
     const box = ref.current?.getBoundingClientRect();
@@ -313,8 +359,10 @@ function ItemBox({ item }: { item: ShelfItem }) {
 
   return (
     <>
-      {/* Cajas de cartón como las de la estantería real. div y no <button>: Firefox no
-          deja arrastrar botones. El clic sube hasta el hueco y abre su modal. */}
+      {/* Todas las cajas miden lo mismo (124×60): arriba ícono + tecnología, abajo el
+          nombre corto en hasta 2 líneas. El color sale de la categoría del ítem. div y no
+          <button>: Firefox no deja arrastrar botones. El clic sube hasta el hueco y abre
+          su modal. */}
       <div
         ref={ref}
         draggable
@@ -328,15 +376,20 @@ function ItemBox({ item }: { item: ShelfItem }) {
         }}
         onDragEnd={() => setDragging(false)}
         className={clsx(
-          "relative flex h-10 max-w-[122px] cursor-grab items-center gap-1.5 rounded-[3px] border border-[#c9a678] bg-[#e8d2ad] pr-2.5 pl-2 text-[#5b4326] shadow-[0_1px_0_rgba(91,67,38,0.25)] transition hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing",
-          item.kind === "accessory" && "h-8 bg-[#efdcbc]",
+          "relative flex h-[60px] w-[124px] shrink-0 cursor-grab flex-col gap-1 rounded-md border px-2 pt-1.5 pb-1 shadow-[0_1px_0_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing",
+          family.box,
           dragging && "opacity-40",
         )}
       >
-        {/* Cinta de embalar */}
-        <span className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-[#d8bb8c]/70" />
-        {createElement(getSensorTypeIcon(item.itemType), { className: "h-4 w-4 shrink-0", strokeWidth: 1.75 })}
-        <span className="truncate text-[11px] font-medium">{shortName(item.itemName)}</span>
+        <div className="flex h-4 items-center gap-1.5 pr-3">
+          {createElement(getSensorTypeIcon(item.itemType), { className: "h-3.5 w-3.5 shrink-0", strokeWidth: 2 })}
+          {subtitle && (
+            <span className="overflow-hidden text-[10px] font-medium whitespace-nowrap opacity-75">{subtitle}</span>
+          )}
+        </div>
+        <span className="h-[28px] overflow-hidden text-[11px] leading-[14px] font-semibold break-words">
+          {shortLabel(item.itemName)}
+        </span>
         <span className="absolute -top-2 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-c24-navy px-1 text-[10px] font-semibold text-white">
           {item.quantity}
         </span>
@@ -352,12 +405,17 @@ function ItemBox({ item }: { item: ShelfItem }) {
               transform: `translate(-50%, ${hovered ? "-100%" : "-90%"})`,
             }}
             className={clsx(
-              "pointer-events-none fixed z-50 whitespace-nowrap rounded-md bg-c24-navy px-2.5 py-1.5 text-xs font-medium text-white shadow-lg transition-all duration-150",
+              "pointer-events-none fixed z-50 flex flex-col items-center whitespace-nowrap rounded-md bg-c24-navy px-2.5 py-1.5 text-xs font-medium text-white shadow-lg transition-all duration-150",
               hovered ? "opacity-100" : "opacity-0",
             )}
           >
-            {item.itemName}
-            {item.kind === "accessory" ? " (accesorio)" : ""} — {item.quantity} uds
+            <span>{item.itemName}</span>
+            <span className="text-[11px] font-normal text-white/70">
+              {[getSensorTypeLabel(item.itemType), item.technology, item.kind === "accessory" ? "Accesorio" : null]
+                .filter(Boolean)
+                .join(" · ")}{" "}
+              — {item.quantity} uds
+            </span>
           </span>,
           document.body,
         )}

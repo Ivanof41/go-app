@@ -59,3 +59,27 @@ export function getSensorTypeIcon(type: string): LucideIcon {
 export function getSensorTypeLabel(type: string): string {
   return SENSOR_TYPES.find((t) => t.value === type)?.label ?? "Otro";
 }
+
+// Color de las cajas de la maqueta de Stock según la categoría (tipo) del sensor o
+// accesorio. Los 20 tipos se agrupan en 8 familias para que los colores se distingan de
+// un vistazo; las clases van completas (no armadas con plantillas) para que Tailwind
+// las encuentre al compilar.
+export const SENSOR_TYPE_FAMILIES = [
+  { key: "electricidad", label: "Electricidad", types: ["electricidad"], box: "border-amber-300 bg-amber-100 text-amber-900", dot: "bg-amber-400" },
+  { key: "agua", label: "Agua y presión", types: ["consumo_agua", "nivel_agua", "presion"], box: "border-sky-300 bg-sky-100 text-sky-900", dot: "bg-sky-400" },
+  { key: "temperatura", label: "Temperatura", types: ["temperatura"], box: "border-rose-300 bg-rose-100 text-rose-900", dot: "bg-rose-400" },
+  { key: "aire", label: "Calidad del aire", types: ["calidad_aire"], box: "border-emerald-300 bg-emerald-100 text-emerald-900", dot: "bg-emerald-400" },
+  { key: "conectividad", label: "Conectividad", types: ["pasarela_lorawan", "router", "satelite", "wifi", "bluetooth", "tarjeta_sim"], box: "border-violet-300 bg-violet-100 text-violet-900", dot: "bg-violet-400" },
+  { key: "energia", label: "Energía", types: ["bateria", "cargador", "panel_solar"], box: "border-lime-300 bg-lime-100 text-lime-900", dot: "bg-lime-500" },
+  { key: "montaje", label: "Montaje y cableado", types: ["soporte", "carcasa", "cable", "camara"], box: "border-stone-300 bg-stone-100 text-stone-800", dot: "bg-stone-400" },
+  { key: "otro", label: "Otros", types: ["otro"], box: "border-slate-300 bg-slate-100 text-slate-800", dot: "bg-slate-400" },
+] as const;
+
+export type SensorTypeFamily = (typeof SENSOR_TYPE_FAMILIES)[number];
+
+export function getSensorTypeFamily(type: string): SensorTypeFamily {
+  return (
+    SENSOR_TYPE_FAMILIES.find((f) => (f.types as readonly string[]).includes(type)) ??
+    SENSOR_TYPE_FAMILIES[SENSOR_TYPE_FAMILIES.length - 1]
+  );
+}

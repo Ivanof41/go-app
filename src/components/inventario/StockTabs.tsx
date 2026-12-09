@@ -2,7 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { Card } from "@/components/ui/Card";
-import { Shelving, groupByFurniture, type ShelfZone } from "@/components/inventario/Shelving";
+import { ShelfLegend, Shelving, groupByFurniture, type ShelfZone } from "@/components/inventario/Shelving";
 import { HuecoModal } from "@/components/inventario/HuecoModal";
 import { StockTotalsTable } from "@/components/inventario/StockTotalsTable";
 import { formatEuro } from "@/lib/inventario/format";
@@ -139,6 +139,9 @@ export function StockTabs({
             {moveError && (
               <p className="mb-3 w-fit rounded-md bg-c24-danger-light px-3 py-2 text-sm text-c24-danger">{moveError}</p>
             )}
+            <div className="mb-4">
+              <ShelfLegend zones={optimisticZones} />
+            </div>
             <div className="flex flex-wrap items-start gap-6">
               {groupByFurniture(optimisticZones).map((group) => (
                 <Shelving

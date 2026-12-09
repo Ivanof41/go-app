@@ -1,6 +1,6 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { accessories, sensorAccessories, sensors, sensorStock, zones } from "@/db/schema";
+import { accessories, sensorAccessories, sensors, sensorStock, technologies, zones } from "@/db/schema";
 
 export async function getZonesWithStock() {
   const allZones = await db.select().from(zones).orderBy(asc(zones.position), asc(zones.name));
@@ -21,6 +21,7 @@ export async function getZonesWithStock() {
       sensorType: sensors.type,
       sensorPurchasePrice: sensors.purchasePrice,
       sensorSalePrice: sensors.salePrice,
+      technologyName: technologies.name,
       accessoryName: accessories.name,
       accessoryType: accessories.type,
       accessoryPurchasePrice: accessories.purchasePrice,
@@ -28,6 +29,7 @@ export async function getZonesWithStock() {
     })
     .from(sensorStock)
     .leftJoin(sensors, eq(sensors.id, sensorStock.sensorId))
+    .leftJoin(technologies, eq(technologies.id, sensors.technologyId))
     .leftJoin(accessories, eq(accessories.id, sensorStock.accessoryId))
     .orderBy(asc(sensorStock.createdAt));
 
@@ -78,6 +80,7 @@ export async function getZonesWithStock() {
       itemId: (isSensor ? row.sensorId : row.accessoryId)!,
       itemName: (isSensor ? row.sensorName : row.accessoryName)!,
       itemType: (isSensor ? row.sensorType : row.accessoryType)!,
+      technology: isSensor ? row.technologyName : null,
       purchasePrice: isSensor ? row.sensorPurchasePrice : row.accessoryPurchasePrice,
       salePrice: isSensor ? row.sensorSalePrice : row.accessorySalePrice,
       accessoriesCost: packTotals.cost,
