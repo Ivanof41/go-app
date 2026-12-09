@@ -53,6 +53,8 @@ export function IconSelect({
   return <LabeledIconSelect id={id} options={options} value={value} onChange={onChange} />;
 }
 
+const PANEL_MAX_HEIGHT = 288;
+
 function LabeledIconSelect({
   id,
   options,
@@ -65,11 +67,21 @@ function LabeledIconSelect({
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [position, setPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const selected = options.find((o) => o.value === value) ?? options[options.length - 1];
+
+  useEffect(() => {
+    if (open) panelRef.current?.querySelector("[data-selected]")?.scrollIntoView({ block: "nearest" });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -102,7 +114,22 @@ function LabeledIconSelect({
       return;
     }
     const box = triggerRef.current?.getBoundingClientRect();
-    if (box) setPosition({ top: box.bottom + 6, left: box.left, width: box.width });
+    if (box) {
+      // Se abre hacia abajo salvo que no quepa y arriba haya más sitio (p. ej. un campo
+      // cerca del borde inferior de un modal); en ambos casos la altura se recorta al
+      // espacio visible para que el panel nunca quede cortado por el borde de la pantalla.
+      const gap = 6;
+      const margin = 12;
+      const below = window.innerHeight - box.bottom - gap - margin;
+      const above = box.top - gap - margin;
+      const openUp = below < PANEL_MAX_HEIGHT && above > below;
+      setPosition({
+        ...(openUp ? { bottom: window.innerHeight - box.top + gap } : { top: box.bottom + gap }),
+        left: box.left,
+        width: box.width,
+        maxHeight: Math.min(PANEL_MAX_HEIGHT, openUp ? above : below),
+      });
+    }
     setOpen(true);
   }
 
@@ -126,15 +153,18 @@ function LabeledIconSelect({
         position &&
         typeof document !== "undefined" &&
         createPortal(
+          // z-[1200], no z-50: el panel se porta a document.body, y dentro de un Modal
+          // (z-[1100]) quedaba detrás del modal — mismo criterio que Tooltip.
           <div
             ref={panelRef}
-            style={{ top: position.top, left: position.left, width: position.width }}
-            className="fixed z-50 max-h-72 overflow-y-auto rounded-md border border-c24-border bg-white py-1 shadow-lg"
+            style={position}
+            className="fixed z-[1200] overflow-y-auto rounded-md border border-c24-border bg-white py-1 shadow-lg"
           >
             {options.map((o) => (
               <button
                 key={o.value}
                 type="button"
+                data-selected={o.value === value || undefined}
                 onClick={() => {
                   onChange(o.value);
                   setOpen(false);
