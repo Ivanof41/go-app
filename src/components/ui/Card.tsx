@@ -6,7 +6,7 @@ type CardProps = HTMLAttributes<HTMLDivElement> & {
   dashed?: boolean;
   // Mismo tono más claro que ya usa `dashed` (bg-c24-navy/70) pero con borde sólido —
   // separado de `dashed` porque el punteado implica "todavía no hay nada acá" (estado
-  // vacío/placeholder), y una ZoneCard con contenido real no es eso.
+  // vacío/placeholder), y una tarjeta con contenido real no es eso.
   muted?: boolean;
   // Los formularios de Sensor/Accesorio (nuevo y editar) se prefieren claros en vez del
   // navy oscuro por defecto del resto de la app — es la única excepción hoy.

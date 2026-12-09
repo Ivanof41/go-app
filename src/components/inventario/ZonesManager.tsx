@@ -11,21 +11,30 @@ import {
   deleteZoneAction,
 } from "@/app/(protected)/inventario/zonas/actions";
 
-type Zone = { id: string; name: string; location: string | null; rows: number; cols: number };
+type Zone = {
+  id: string;
+  name: string;
+  location: string | null;
+  furniture: string | null;
+  rows: number;
+  hasTop: boolean;
+};
 
 export function ZonesManager({ zones }: { zones: Zone[] }) {
   const [newName, setNewName] = useState("");
   const [newLocation, setNewLocation] = useState("");
-  const [newRows, setNewRows] = useState("3");
-  const [newCols, setNewCols] = useState("4");
+  const [newFurniture, setNewFurniture] = useState("");
+  const [newRows, setNewRows] = useState("4");
+  const [newHasTop, setNewHasTop] = useState(true);
   const [createError, setCreateError] = useState<string | null>(null);
   const [isCreating, startCreate] = useTransition();
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [editingLocation, setEditingLocation] = useState("");
-  const [editingRows, setEditingRows] = useState("3");
-  const [editingCols, setEditingCols] = useState("4");
+  const [editingFurniture, setEditingFurniture] = useState("");
+  const [editingRows, setEditingRows] = useState("4");
+  const [editingHasTop, setEditingHasTop] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [isEditing, startEdit] = useTransition();
 
@@ -40,8 +49,9 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
       const formData = new FormData();
       formData.set("name", newName.trim());
       formData.set("location", newLocation.trim());
+      formData.set("furniture", newFurniture.trim());
       formData.set("rows", newRows);
-      formData.set("cols", newCols);
+      formData.set("hasTop", String(newHasTop));
       const result = await createZoneAction(undefined, formData);
       if (result?.error) {
         setCreateError(result.error);
@@ -49,8 +59,7 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
       }
       setNewName("");
       setNewLocation("");
-      setNewRows("3");
-      setNewCols("4");
+      setNewRows("4");
     });
   }
 
@@ -62,8 +71,9 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
       formData.set("id", id);
       formData.set("name", editingName.trim());
       formData.set("location", editingLocation.trim());
+      formData.set("furniture", editingFurniture.trim());
       formData.set("rows", editingRows);
-      formData.set("cols", editingCols);
+      formData.set("hasTop", String(editingHasTop));
       const result = await updateZoneAction(undefined, formData);
       if (result?.error) {
         setEditError(result.error);
@@ -91,6 +101,14 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
   return (
     <div>
       <h1 className="text-2xl font-semibold text-c24-navy">Gestionar zonas</h1>
+      <p className="mt-1 text-sm text-c24-text-muted">
+        Las zonas con el mismo mueble se dibujan juntas, una al lado de otra, como módulos de un solo mueble.
+      </p>
+      <datalist id="furniture-options">
+        {[...new Set(zones.map((z) => z.furniture).filter(Boolean))].map((f) => (
+          <option key={f} value={f!} />
+        ))}
+      </datalist>
 
       <div className="mt-6">
         <h2 className="text-sm font-semibold text-c24-navy">Crear zona</h2>
@@ -130,19 +148,27 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
               onChange={(e) => setNewRows(e.target.value)}
             />
           </div>
-          <div className="flex w-40 flex-col gap-1.5">
-            <label htmlFor="new-cols" className="text-sm font-medium text-c24-navy">
-              Posiciones por balda
+          <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+            <label htmlFor="new-furniture" className="text-sm font-medium text-c24-navy">
+              Mueble (opcional)
             </label>
             <Input
-              id="new-cols"
-              type="number"
-              min={1}
-              max={12}
-              value={newCols}
-              onChange={(e) => setNewCols(e.target.value)}
+              id="new-furniture"
+              list="furniture-options"
+              value={newFurniture}
+              onChange={(e) => setNewFurniture(e.target.value)}
+              placeholder="ej. Estantería principal"
             />
           </div>
+          <label className="flex h-[42px] items-center gap-2 text-sm font-medium text-c24-navy">
+            <input
+              type="checkbox"
+              checked={newHasTop}
+              onChange={(e) => setNewHasTop(e.target.checked)}
+              className="h-4 w-4 accent-c24-navy"
+            />
+            Parte de arriba
+          </label>
           <div className="flex flex-col gap-1.5">
             <span className="invisible text-sm font-medium">Agregar</span>
             <Button
@@ -174,8 +200,9 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
                 <tr className="border-b border-c24-border text-left text-c24-text-muted">
                   <th className="py-2 font-medium">Nombre</th>
                   <th className="py-2 font-medium">Ubicación</th>
+                  <th className="py-2 font-medium">Mueble</th>
                   <th className="py-2 font-medium">Baldas</th>
-                  <th className="py-2 font-medium">Posiciones</th>
+                  <th className="py-2 font-medium">Parte de arriba</th>
                   <th className="py-2" />
                 </tr>
               </thead>
@@ -191,6 +218,13 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
                       </td>
                       <td className="py-2 pr-2">
                         <Input
+                          list="furniture-options"
+                          value={editingFurniture}
+                          onChange={(e) => setEditingFurniture(e.target.value)}
+                        />
+                      </td>
+                      <td className="py-2 pr-2">
+                        <Input
                           type="number"
                           min={1}
                           max={12}
@@ -200,13 +234,12 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
                         />
                       </td>
                       <td className="py-2 pr-2">
-                        <Input
-                          type="number"
-                          min={1}
-                          max={12}
-                          value={editingCols}
-                          onChange={(e) => setEditingCols(e.target.value)}
-                          className="w-16"
+                        <input
+                          type="checkbox"
+                          aria-label="Parte de arriba"
+                          checked={editingHasTop}
+                          onChange={(e) => setEditingHasTop(e.target.checked)}
+                          className="h-4 w-4 accent-c24-navy"
                         />
                       </td>
                       <td className="py-2 text-right whitespace-nowrap">
@@ -234,8 +267,9 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
                     <tr key={zone.id}>
                       <td className="py-2.5 text-c24-navy">{zone.name}</td>
                       <td className="py-2.5 text-c24-navy">{zone.location ?? "—"}</td>
+                      <td className="py-2.5 text-c24-navy">{zone.furniture ?? "—"}</td>
                       <td className="py-2.5 text-c24-navy">{zone.rows}</td>
-                      <td className="py-2.5 text-c24-navy">{zone.cols}</td>
+                      <td className="py-2.5 text-c24-navy">{zone.hasTop ? "Sí" : "No"}</td>
                       <td className="py-2.5 text-right whitespace-nowrap">
                         <button
                           type="button"
@@ -244,8 +278,9 @@ export function ZonesManager({ zones }: { zones: Zone[] }) {
                             setEditingId(zone.id);
                             setEditingName(zone.name);
                             setEditingLocation(zone.location ?? "");
+                            setEditingFurniture(zone.furniture ?? "");
                             setEditingRows(String(zone.rows));
-                            setEditingCols(String(zone.cols));
+                            setEditingHasTop(zone.hasTop);
                             setEditError(null);
                           }}
                           className="p-1.5 text-c24-text-muted hover:text-c24-navy"

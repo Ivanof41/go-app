@@ -1,30 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { Card } from "@/components/ui/Card";
-import { ZoneCard } from "@/components/inventario/ZoneCard";
+import { Shelving, groupByFurniture, type ShelfZone } from "@/components/inventario/Shelving";
+import { HuecoModal } from "@/components/inventario/HuecoModal";
 import { StockTotalsTable } from "@/components/inventario/StockTotalsTable";
 import { formatEuro } from "@/lib/inventario/format";
 import { clsx } from "@/lib/clsx";
-import type { ZoneGridCell } from "@/components/inventario/ZoneGrid";
+import { moveStockAction } from "@/app/(protected)/inventario/zonas/actions";
 import type { StockTotalRow } from "@/lib/inventario/stock-totals";
 
-type StockRow = ZoneGridCell & {
-  purchasePrice: number | null;
-  salePrice: number | null;
-  accessoriesCost: number;
-  accessoriesSale: number;
-};
-type Zone = {
-  id: string;
-  name: string;
-  location: string | null;
-  rows: number;
-  cols: number;
-  rowLabels: string[] | null;
-  stock: StockRow[];
-};
 type ItemOption = { id: string; name: string; type: string };
+type Move = { stockId: string; zoneId: string; row: number };
+
+// Misma lógica que moveStockAction (mover, o sumar si el hueco destino ya tiene ese ítem),
+// aplicada en el cliente para que la caja cambie de hueco apenas se suelta en vez de
+// esperar el ida y vuelta al servidor.
+function applyMove(zones: ShelfZone[], move: Move): ShelfZone[] {
+  const source = zones.flatMap((z) => z.stock).find((s) => s.id === move.stockId);
+  if (!source || (source.zoneId === move.zoneId && source.row === move.row)) return zones;
+  const target = zones
+    .find((z) => z.id === move.zoneId)
+    ?.stock.find((s) => s.row === move.row && s.kind === source.kind && s.itemId === source.itemId);
+
+  return zones.map((zone) => {
+    let stock = zone.stock.filter((s) => s !== source);
+    if (zone.id === move.zoneId) {
+      stock = target
+        ? stock.map((s) => (s === target ? { ...s, quantity: s.quantity + source.quantity } : s))
+        : [...stock, { ...source, zoneId: move.zoneId, row: move.row }];
+    }
+    return { ...zone, stock };
+  });
+}
 
 export function StockTabs({
   zones,
@@ -36,7 +44,7 @@ export function StockTabs({
   missingPriceCount,
   initialTab,
 }: {
-  zones: Zone[];
+  zones: ShelfZone[];
   sensorOptions: ItemOption[];
   accessoryOptions: ItemOption[];
   stockTotals: StockTotalRow[];
@@ -46,8 +54,25 @@ export function StockTabs({
   initialTab: "resumen" | "zonas";
 }) {
   const [tab, setTab] = useState<"resumen" | "zonas">(initialTab);
+  const [optimisticZones, addOptimisticMove] = useOptimistic(zones, applyMove);
+  const [, startMove] = useTransition();
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [openHueco, setOpenHueco] = useState<{ zoneId: string; row: number } | null>(null);
   const totalProfit = totalSale - totalCost;
   const hasStock = stockTotals.length > 0;
+
+  function handleMoveItem(stockId: string, zoneId: string, row: number) {
+    setMoveError(null);
+    startMove(async () => {
+      addOptimisticMove({ stockId, zoneId, row });
+      const result = await moveStockAction({ id: stockId, zoneId, row });
+      if (result?.error) setMoveError(result.error);
+    });
+  }
+
+  // Se busca la zona en cada render (y no se guarda el objeto al abrir) para que el modal
+  // vea el stock actualizado si algo cambia mientras está abierto.
+  const huecoZone = openHueco ? zones.find((z) => z.id === openHueco.zoneId) : undefined;
 
   return (
     <div>
@@ -103,20 +128,43 @@ export function StockTabs({
                 )}
               </>
             )}
-            <StockTotalsTable rows={stockTotals} />
+            <StockTotalsTable rows={stockTotals} zones={zones} />
           </>
         ) : zones.length === 0 ? (
           <Card dashed className="flex flex-col items-center gap-1 py-12 text-center">
             <p className="text-sm text-white/60">Aún no hay zonas creadas</p>
           </Card>
         ) : (
-          <div className="flex flex-wrap items-start gap-4">
-            {zones.map((zone) => (
-              <ZoneCard key={zone.id} zone={zone} sensorOptions={sensorOptions} accessoryOptions={accessoryOptions} />
-            ))}
-          </div>
+          <>
+            {moveError && (
+              <p className="mb-3 w-fit rounded-md bg-c24-danger-light px-3 py-2 text-sm text-c24-danger">{moveError}</p>
+            )}
+            <div className="flex flex-wrap items-start gap-6">
+              {groupByFurniture(optimisticZones).map((group) => (
+                <Shelving
+                  key={group.key}
+                  title={group.title}
+                  modules={group.modules}
+                  onOpenHueco={(zone, row) => setOpenHueco({ zoneId: zone.id, row })}
+                  onMoveItem={handleMoveItem}
+                />
+              ))}
+            </div>
+          </>
         )}
       </div>
+
+      {openHueco && huecoZone && (
+        <HuecoModal
+          key={`${openHueco.zoneId}-${openHueco.row}`}
+          zone={huecoZone}
+          row={openHueco.row}
+          items={huecoZone.stock.filter((s) => s.row === openHueco.row)}
+          sensorOptions={sensorOptions}
+          accessoryOptions={accessoryOptions}
+          onClose={() => setOpenHueco(null)}
+        />
+      )}
     </div>
   );
 }

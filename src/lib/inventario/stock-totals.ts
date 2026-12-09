@@ -10,7 +10,7 @@ export type StockTotalRow = {
 };
 
 // Agrupa el stock de getZonesWithStock() por sensor/accesorio, sumando cantidades entre
-// TODAS las zonas — la grilla de cada ZoneCard ya muestra el detalle celda por celda,
+// TODAS las zonas — la maqueta de Zonas ya muestra el detalle hueco por hueco,
 // pero no hay forma hoy de ver de un vistazo "cuánto tengo en total de este sensor" sin
 // sumar a mano zona por zona.
 export function buildStockTotals(

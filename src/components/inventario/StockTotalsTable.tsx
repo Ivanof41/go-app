@@ -1,7 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { ChevronDown, ChevronUp, ChevronsUpDown, Pencil, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { StockItemModal, type StockLocation } from "@/components/inventario/StockItemModal";
+import { removeItemStockAction } from "@/app/(protected)/inventario/zonas/actions";
+import { huecoLabel } from "@/lib/inventario/shelves";
 import { getSensorTypeIcon, getSensorTypeLabel } from "@/lib/inventario/sensor-types";
 import { formatEuro } from "@/lib/inventario/format";
 import { clsx } from "@/lib/clsx";
@@ -19,9 +24,46 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "salePrice", label: "P. venta" },
 ];
 
-export function StockTotalsTable({ rows }: { rows: StockTotalRow[] }) {
+type ZoneForLocations = {
+  name: string;
+  rowLabels: string[] | null;
+  stock: { id: string; row: number; kind: "sensor" | "accessory"; itemId: string; quantity: number }[];
+};
+
+export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones: ZoneForLocations[] }) {
   const [sortKey, setSortKey] = useState<SortKey>("itemName");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [editTarget, setEditTarget] = useState<StockTotalRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StockTotalRow | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeleting, startDelete] = useTransition();
+
+  function locationsFor(row: StockTotalRow): StockLocation[] {
+    return zones.flatMap((zone) =>
+      zone.stock
+        .filter((s) => s.kind === row.kind && s.itemId === row.itemId)
+        .sort((a, b) => a.row - b.row)
+        .map((s) => ({
+          id: s.id,
+          zoneName: zone.name,
+          huecoName: huecoLabel(zone, s.row),
+          quantity: s.quantity,
+        })),
+    );
+  }
+
+  function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    startDelete(async () => {
+      const result = await removeItemStockAction(deleteTarget.kind, deleteTarget.itemId);
+      if (result?.error) {
+        setDeleteError(result.error);
+        return;
+      }
+      setDeleteTarget(null);
+    });
+  }
 
   function toggleSort(key: SortKey) {
     if (key === sortKey) {
@@ -87,13 +129,18 @@ export function StockTotalsTable({ rows }: { rows: StockTotalRow[] }) {
                   </th>
                 );
               })}
+              <th className="px-3 py-2" />
             </tr>
           </thead>
           <tbody className="divide-y divide-c24-border">
             {sortedRows.map((row) => {
               const Icon = getSensorTypeIcon(row.itemType);
               return (
-                <tr key={`${row.kind}-${row.itemId}`} className="transition hover:bg-c24-teal-light/50">
+                <tr
+                  key={`${row.kind}-${row.itemId}`}
+                  onClick={() => setEditTarget(row)}
+                  className="cursor-pointer transition hover:bg-c24-teal-light/50"
+                >
                   <td className="px-3 py-2.5">
                     <span
                       title={getSensorTypeLabel(row.itemType)}
@@ -108,12 +155,57 @@ export function StockTotalsTable({ rows }: { rows: StockTotalRow[] }) {
                   <td className="px-3 py-2.5 text-c24-navy">{row.zoneCount}</td>
                   <td className="px-3 py-2.5 text-c24-navy">{formatEuro(row.purchasePrice)}</td>
                   <td className="px-3 py-2.5 text-c24-navy">{formatEuro(row.salePrice)}</td>
+                  <td className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <Tooltip label="Modificar cantidades">
+                      <button
+                        type="button"
+                        aria-label="Modificar"
+                        onClick={() => setEditTarget(row)}
+                        className="inline-flex p-1.5 text-c24-text-muted hover:text-c24-navy"
+                      >
+                        <Pencil className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
+                    </Tooltip>
+                    <Tooltip label="Eliminar todo el stock">
+                      <button
+                        type="button"
+                        aria-label="Eliminar"
+                        onClick={() => {
+                          setDeleteTarget(row);
+                          setDeleteError(null);
+                        }}
+                        className="inline-flex p-1.5 text-c24-text-muted hover:text-c24-danger"
+                      >
+                        <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
+                    </Tooltip>
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+
+      {editTarget && (
+        <StockItemModal
+          key={`${editTarget.kind}-${editTarget.itemId}`}
+          itemName={editTarget.itemName}
+          locations={locationsFor(editTarget)}
+          onClose={() => setEditTarget(null)}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Eliminar stock"
+          description={`¿Quitar las ${deleteTarget.quantity} uds de "${deleteTarget.itemName}" de todas las zonas? El sensor/accesorio sigue existiendo en el catálogo.`}
+          isPending={isDeleting}
+          error={deleteError}
+          onConfirm={handleConfirmDelete}
+          onClose={() => setDeleteTarget(null)}
+        />
+      )}
     </div>
   );
 }

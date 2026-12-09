@@ -1,16 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { ZoneGrid, type ZoneGridCell } from "@/components/inventario/ZoneGrid";
-import { CellStockModal } from "@/components/inventario/CellStockModal";
+import { Input } from "@/components/ui/Input";
+import { IconSelect } from "@/components/ui/IconSelect";
+import { getSensorTypeIcon } from "@/lib/inventario/sensor-types";
+import { huecoLabel, huecoRows } from "@/lib/inventario/shelves";
+import { addStockAction } from "@/app/(protected)/inventario/zonas/actions";
 import { clsx } from "@/lib/clsx";
+import type { ShelfZone } from "@/components/inventario/Shelving";
 
 type ItemOption = { id: string; name: string; type: string };
 type Kind = "sensor" | "accessory";
-type Zone = { id: string; name: string; rows: number; cols: number; rowLabels: string[] | null; stock: ZoneGridCell[] };
 
 export function AddStockModal({
   sensorOptions,
@@ -21,7 +24,7 @@ export function AddStockModal({
 }: {
   sensorOptions: ItemOption[];
   accessoryOptions: ItemOption[];
-  zones: Zone[];
+  zones: ShelfZone[];
   onSaved: () => void;
   onClose: () => void;
 }) {
@@ -29,34 +32,39 @@ export function AddStockModal({
   const canAccessory = accessoryOptions.length > 0;
   const [kind, setKind] = useState<Kind>(canSensor ? "sensor" : "accessory");
   const optionsForKind = kind === "sensor" ? sensorOptions : accessoryOptions;
-  const [itemId, setItemId] = useState("");
+  const [itemId, setItemId] = useState(optionsForKind[0]?.id ?? "");
   const [zoneId, setZoneId] = useState("");
-  const [cellError, setCellError] = useState<string | null>(null);
-  const [pickedCell, setPickedCell] = useState<{ row: number; col: number } | null>(null);
+  const [row, setRow] = useState<string>("");
+  const [quantity, setQuantity] = useState("1");
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startSave] = useTransition();
 
   const zone = zones.find((z) => z.id === zoneId) ?? null;
 
   function handleKindChange(next: Kind) {
     setKind(next);
-    setItemId("");
+    setItemId((next === "sensor" ? sensorOptions : accessoryOptions)[0]?.id ?? "");
   }
 
-  if (pickedCell && zone) {
-    return (
-      <CellStockModal
-        zoneId={zone.id}
-        zoneName={zone.name}
-        row={pickedCell.row}
-        col={pickedCell.col}
-        current={null}
-        sensorOptions={sensorOptions}
-        accessoryOptions={accessoryOptions}
-        defaultKind={kind}
-        defaultItemId={itemId}
-        onSaved={onSaved}
-        onClose={onClose}
-      />
-    );
+  function handleSave() {
+    setError(null);
+    const amount = Number(quantity);
+    if (!itemId || !zone || row === "") {
+      setError("Elige qué, en qué zona y en qué hueco");
+      return;
+    }
+    if (!Number.isInteger(amount) || amount < 1) {
+      setError("La cantidad tiene que ser un número entero mayor que 0");
+      return;
+    }
+    startSave(async () => {
+      const result = await addStockAction({ kind, itemId, zoneId: zone.id, row: Number(row), quantity: amount });
+      if (result?.error) {
+        setError(result.error);
+        return;
+      }
+      onSaved();
+    });
   }
 
   if (!canSensor && !canAccessory) {
@@ -81,115 +89,182 @@ export function AddStockModal({
     );
   }
 
+  const selectedItem = optionsForKind.find((o) => o.id === itemId);
+  const already =
+    zone && row !== ""
+      ? zone.stock.find((st) => st.row === Number(row) && st.kind === kind && st.itemId === itemId)?.quantity ?? 0
+      : 0;
+  const amount = Number(quantity);
+
   return (
-    <Modal onClose={onClose} size={zone ? "lg" : "sm"}>
-      <h3 className="text-base font-semibold text-c24-navy">Agregar stock</h3>
+    <Modal onClose={onClose} size="xl">
+      <div className="flex flex-col gap-1 border-b border-c24-border pb-3">
+        <h3 className="text-lg font-semibold text-c24-navy">Agregar stock</h3>
+        <p className="text-sm text-c24-text-muted">Elige qué vas a guardar, en qué hueco y cuántas unidades.</p>
+      </div>
 
       <div className="mt-4 flex flex-col gap-4">
-        {canSensor && canAccessory && (
+        <Step number={1} title="¿Qué?">
+          {canSensor && canAccessory && (
+            <div className="flex w-fit rounded-md border border-c24-border p-1">
+              {(["sensor", "accessory"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => handleKindChange(k)}
+                  className={clsx(
+                    "rounded-md px-4 py-1.5 text-sm font-medium transition",
+                    kind === k ? "bg-c24-navy text-white" : "text-c24-text-muted hover:text-c24-navy",
+                  )}
+                >
+                  {k === "sensor" ? "Sensor" : "Accesorio"}
+                </button>
+              ))}
+            </div>
+          )}
+          <IconSelect
+            id="add-item"
+            options={optionsForKind.map((o) => ({ value: o.id, label: o.name, icon: getSensorTypeIcon(o.type) }))}
+            value={itemId}
+            onChange={setItemId}
+          />
+        </Step>
+
+        <Step number={2} title="¿Dónde?">
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-c24-navy">Tipo</span>
-            <div className="flex rounded-md border border-c24-border p-1">
-              <button
-                type="button"
-                onClick={() => handleKindChange("sensor")}
-                className={clsx(
-                  "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition",
-                  kind === "sensor" ? "bg-c24-navy text-white" : "text-c24-text-muted hover:text-c24-navy",
-                )}
-              >
-                Sensor
-              </button>
-              <button
-                type="button"
-                onClick={() => handleKindChange("accessory")}
-                className={clsx(
-                  "flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition",
-                  kind === "accessory" ? "bg-c24-navy text-white" : "text-c24-text-muted hover:text-c24-navy",
-                )}
-              >
-                Accesorio
-              </button>
+            <span className="text-xs font-medium text-c24-text-muted">Zona</span>
+            <div className="flex flex-wrap gap-2">
+              {zones.map((z) => (
+                <ChipButton
+                  key={z.id}
+                  active={z.id === zoneId}
+                  onClick={() => {
+                    setZoneId(z.id);
+                    setRow("0"); // Balda 1 por defecto: toda zona tiene al menos una balda.
+                  }}
+                >
+                  {z.name}
+                </ChipButton>
+              ))}
             </div>
           </div>
-        )}
+          {zone && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-c24-text-muted">Hueco</span>
+              <div className="flex flex-wrap gap-2">
+                {huecoRows(zone).map((r) => {
+                  const count = zone.stock.filter((st) => st.row === r).reduce((sum, st) => sum + st.quantity, 0);
+                  return (
+                    <ChipButton key={r} active={String(r) === row} onClick={() => setRow(String(r))}>
+                      {huecoLabel(zone, r)}
+                      <span className="ml-1.5 text-xs opacity-60">{count} uds</span>
+                    </ChipButton>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </Step>
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="itemId" className="text-sm font-medium text-c24-navy">
-            {kind === "sensor" ? "Sensor" : "Accesorio"}
-          </label>
-          <select
-            id="itemId"
-            value={itemId}
-            onChange={(e) => setItemId(e.target.value)}
-            required
-            className="w-full rounded-md border border-c24-border bg-white px-3 py-2.5 text-sm text-c24-navy outline-none transition focus:border-c24-teal focus:ring-2 focus:ring-c24-teal/30"
-          >
-            <option value="" disabled>
-              Selecciona…
-            </option>
-            {optionsForKind.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="zoneId" className="text-sm font-medium text-c24-navy">
-            Zona
-          </label>
-          <select
-            id="zoneId"
-            value={zoneId}
-            onChange={(e) => {
-              setZoneId(e.target.value);
-              setCellError(null);
-            }}
-            required
-            className="w-full rounded-md border border-c24-border bg-white px-3 py-2.5 text-sm text-c24-navy outline-none transition focus:border-c24-teal focus:ring-2 focus:ring-c24-teal/30"
-          >
-            <option value="" disabled>
-              Selecciona…
-            </option>
-            {zones.map((z) => (
-              <option key={z.id} value={z.id}>
-                {z.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {zone && itemId && (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-c24-navy">Elige una posición vacía</span>
-            <ZoneGrid
-              zoneId={zone.id}
-              rows={zone.rows}
-              cols={zone.cols}
-              rowLabels={zone.rowLabels}
-              stock={zone.stock}
-              compact
-              onCellClick={(row, col, current) => {
-                if (current) {
-                  setCellError(`Esa posición ya la ocupa "${current.itemName}". Elige otra.`);
-                  return;
-                }
-                setCellError(null);
-                setPickedCell({ row, col });
-              }}
-            />
-            {cellError && <p className="text-sm text-c24-danger">{cellError}</p>}
+        <Step number={3} title="¿Cuántas?">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center">
+              <button
+                type="button"
+                aria-label="Restar una"
+                onClick={() => setQuantity(String(Math.max(1, (Number.parseInt(quantity, 10) || 1) - 1)))}
+                className="h-[42px] w-10 rounded-l-md border border-c24-border text-lg text-c24-navy transition hover:bg-c24-teal-light"
+              >
+                −
+              </button>
+              <Input
+                id="add-quantity"
+                type="number"
+                min={1}
+                step={1}
+                aria-label="Cantidad"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className="w-24! rounded-none! border-x-0! text-center"
+              />
+              <button
+                type="button"
+                aria-label="Sumar una"
+                onClick={() => setQuantity(String((Number.parseInt(quantity, 10) || 0) + 1))}
+                className="h-[42px] w-10 rounded-r-md border border-c24-border text-lg text-c24-navy transition hover:bg-c24-teal-light"
+              >
+                +
+              </button>
+            </div>
+            {already > 0 && (
+              <p className="text-sm text-c24-text-muted">
+                Ya hay <span className="font-medium text-c24-navy">{already}</span> en ese hueco; se sumarán.
+              </p>
+            )}
           </div>
+        </Step>
+
+        {selectedItem && zone && row !== "" && Number.isInteger(amount) && amount > 0 && (
+          <p className="rounded-md bg-c24-teal-light px-3 py-2.5 text-sm text-c24-navy">
+            Se añadirán <span className="font-semibold">{amount} uds</span> de{" "}
+            <span className="font-semibold">{selectedItem.name}</span> en{" "}
+            <span className="font-semibold">
+              {zone.name} — {huecoLabel(zone, Number(row))}
+            </span>
+            {already > 0 && <> (quedarán {already + amount})</>}.
+          </p>
         )}
 
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" fullWidth={false} onClick={onClose}>
+        {error && <p className="rounded-md bg-c24-danger-light px-3 py-2 text-sm text-c24-danger">{error}</p>}
+
+        <div className="flex justify-end gap-2 border-t border-c24-border pt-4">
+          <Button type="button" variant="ghost" fullWidth={false} onClick={onClose} disabled={isPending}>
             Cancelar
+          </Button>
+          <Button type="button" fullWidth={false} onClick={handleSave} disabled={isPending || !zone || !itemId}>
+            {isPending ? "Guardando…" : "Agregar stock"}
           </Button>
         </div>
       </div>
     </Modal>
+  );
+}
+
+function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
+  return (
+    <section className="flex gap-3">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-c24-navy text-xs font-semibold text-white">
+        {number}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <h4 className="text-sm font-semibold text-c24-navy">{title}</h4>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function ChipButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={clsx(
+        "rounded-md border px-3 py-1.5 text-sm font-medium transition",
+        active
+          ? "border-c24-navy bg-c24-navy text-white"
+          : "border-c24-border text-c24-navy hover:border-c24-teal hover:bg-c24-teal-light",
+      )}
+    >
+      {children}
+    </button>
   );
 }

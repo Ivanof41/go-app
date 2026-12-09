@@ -8,14 +8,13 @@ export async function getZonesWithStock() {
   // Una celda de sensor_stock referencia un sensor O un accesorio (nunca los dos) —
   // por eso los dos leftJoin en vez de un innerJoin como antes, y por eso el mapeo de
   // abajo arma una forma unificada ({kind, itemId, itemName, ...}) en vez de dejar que
-  // cada consumidor (ZoneGrid, ZoneCard) tenga que fijarse cuál de los dos vino lleno.
+  // cada consumidor (Shelving, HuecoModal) tenga que fijarse cuál de los dos vino lleno.
   const stockRows = await db
     .select({
       id: sensorStock.id,
       zoneId: sensorStock.zoneId,
       quantity: sensorStock.quantity,
       row: sensorStock.row,
-      col: sensorStock.col,
       sensorId: sensorStock.sensorId,
       accessoryId: sensorStock.accessoryId,
       sensorName: sensors.name,
@@ -29,7 +28,8 @@ export async function getZonesWithStock() {
     })
     .from(sensorStock)
     .leftJoin(sensors, eq(sensors.id, sensorStock.sensorId))
-    .leftJoin(accessories, eq(accessories.id, sensorStock.accessoryId));
+    .leftJoin(accessories, eq(accessories.id, sensorStock.accessoryId))
+    .orderBy(asc(sensorStock.createdAt));
 
   // Costo/venta de cada sensor en stock incluye lo que aportan sus accesorios en pack
   // (precio del accesorio × cantidad del pack) — un sensor "por unidad" cuesta lo suyo
@@ -74,7 +74,6 @@ export async function getZonesWithStock() {
       zoneId: row.zoneId,
       quantity: row.quantity,
       row: row.row,
-      col: row.col,
       kind: (isSensor ? "sensor" : "accessory") as "sensor" | "accessory",
       itemId: (isSensor ? row.sensorId : row.accessoryId)!,
       itemName: (isSensor ? row.sensorName : row.accessoryName)!,
@@ -111,7 +110,14 @@ export async function getAccessoryOptions() {
 // getZonesWithStock(), solo los campos propios de la zona.
 export async function listZones() {
   return db
-    .select({ id: zones.id, name: zones.name, location: zones.location, rows: zones.rows, cols: zones.cols })
+    .select({
+      id: zones.id,
+      name: zones.name,
+      location: zones.location,
+      furniture: zones.furniture,
+      rows: zones.rows,
+      hasTop: zones.hasTop,
+    })
     .from(zones)
     .orderBy(asc(zones.position), asc(zones.name));
 }

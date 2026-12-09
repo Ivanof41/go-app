@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   integer,
   numeric,
@@ -77,11 +78,17 @@ export const zones = pgTable("zones", {
   name: varchar("name", { length: 120 }).notNull().unique(),
   location: varchar("location", { length: 255 }),
   position: integer("position").notNull().default(0),
-  // Forma de la rejilla visual (baldas × posiciones por balda) que se muestra en
-  // /inventario/zonas. Uniforme a propósito: todas las baldas de una zona tienen el
-  // mismo número de posiciones — ver docs/features/inventario.md.
-  rows: integer("rows").notNull().default(3),
-  cols: integer("cols").notNull().default(4),
+  // Número de baldas (huecos) de la maqueta de /inventario/zonas. Cada balda es un hueco
+  // libre donde caben varios sensores/accesorios — ya no hay "posiciones" fijas dentro
+  // de una balda (ver docs/features/inventario.md).
+  rows: integer("rows").notNull().default(4),
+  // La parte de arriba del mueble cuenta como un hueco más: se guarda en sensor_stock con
+  // row = -1 (TOP_ROW en lib/inventario/shelves.ts), así activarla/desactivarla no obliga
+  // a renumerar las baldas que ya tienen stock.
+  hasTop: boolean("has_top").notNull().default(false),
+  // Zonas con el mismo "mueble" se dibujan juntas como módulos de un único mueble (p. ej.
+  // las tres estanterías blancas de la oficina). null = la zona se dibuja sola.
+  furniture: varchar("furniture", { length: 120 }),
   // Nombres opcionales por balda (índice = número de fila, 0-indexado). Un elemento
   // ausente o vacío ("") significa "sin nombre propio" — se muestra "Balda N" en su lugar.
   rowLabels: varchar("row_labels", { length: 100 }).array(),
@@ -266,16 +273,18 @@ export const sensorStock = pgTable(
       .notNull()
       .references(() => zones.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull().default(0),
-    // Celda dentro de la rejilla de la zona (0-indexado). El único índice está en
-    // (zoneId, row, col), no en (sensorId, zoneId): una celda solo admite un ítem,
-    // pero el mismo sensor/accesorio sí puede repetirse en varias celdas de la misma zona.
+    // Hueco de la zona: 0..rows-1 son las baldas (de arriba abajo) y -1 la parte de
+    // arriba del mueble. Un hueco admite varios ítems, pero cada sensor/accesorio aparece
+    // una sola vez por hueco (sus unidades se suman en la misma fila) — de ahí los dos
+    // índices únicos de abajo; NULL nunca choca en un índice único, así que una fila de
+    // accesorio no pelea con una de sensor en el índice del otro.
     row: integer("row").notNull(),
-    col: integer("col").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("sensor_stock_zone_cell_unique").on(table.zoneId, table.row, table.col),
+    uniqueIndex("sensor_stock_zone_row_sensor_unique").on(table.zoneId, table.row, table.sensorId),
+    uniqueIndex("sensor_stock_zone_row_accessory_unique").on(table.zoneId, table.row, table.accessoryId),
     check("sensor_stock_quantity_non_negative", sql`${table.quantity} >= 0`),
     check(
       "sensor_stock_exactly_one_item",

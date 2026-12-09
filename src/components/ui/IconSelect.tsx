@@ -11,7 +11,7 @@ type IconOption = { value: string; label: string; icon: LucideIcon };
 // nombre es ruido y el ícono solo, con tooltip, alcanza. Es una franja de íconos siempre
 // visible (sin desplegable) — con ~20 opciones fijas no vale la pena esconderlas detrás
 // de un click, se ven y se eligen de una. Para elegir UNA instancia entre varias (ej. el
-// selector de sensor de CellStockModal) el nombre es la única forma de distinguirlas, así
+// selector de sensor de HuecoModal) el nombre es la única forma de distinguirlas, así
 // que ese caso deja iconOnly en false (default) y conserva el desplegable con etiqueta.
 export function IconSelect({
   id,

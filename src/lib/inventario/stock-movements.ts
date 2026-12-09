@@ -16,8 +16,8 @@ export type ZoneDeduction = { zoneId: string; quantity: number };
 
 // Resta hasta quantityNeeded del stock de refId SIN importar de qué zona sale — al
 // usuario no le interesa desde qué estantería se preparó el kit, solo que el modelo de
-// sensor/accesorio se descuente. Recorre TODAS las celdas de ese ítem en cualquier zona
-// (orden fijo por posición de zona, luego row/col) sacando de cada una lo que se pueda
+// sensor/accesorio se descuente. Recorre TODAS las filas de ese ítem en cualquier zona
+// (orden fijo por posición de zona, luego hueco) sacando de cada una lo que se pueda
 // hasta agotar el pedido o las celdas. Nunca bloquea, nunca deja una celda en negativo —
 // si no alcanza, descuenta lo que hay y listo (el usuario confirmó que prefiere esto:
 // siempre prepara el kit sabiendo que tiene stock, así que esto es un piso de seguridad,
@@ -44,7 +44,7 @@ export async function deductStock(
     .from(sensorStock)
     .innerJoin(zones, eq(zones.id, sensorStock.zoneId))
     .where(eq(stockColumn(kind), refId))
-    .orderBy(asc(zones.position), asc(sensorStock.row), asc(sensorStock.col))
+    .orderBy(asc(zones.position), asc(sensorStock.row), asc(sensorStock.createdAt))
     .for("update");
 
   let remaining = quantityNeeded;
@@ -63,11 +63,10 @@ export async function deductStock(
   return [...deductedByZone.entries()].map(([zoneId, quantity]) => ({ zoneId, quantity }));
 }
 
-// Busca una celda existente de (zoneId, refId) y le suma la cantidad. Si no queda
-// ninguna (caso raro — se borró esa celda entre medio, ej. con "Quitar de esta
-// posición"), busca una posición libre dentro de la grilla de la zona y crea una fila
-// nueva ahí en vez de perder el stock en silencio; solo si la zona está completamente
-// llena devuelve una advertencia no bloqueante para que el usuario lo ajuste a mano.
+// Busca una fila existente de (zoneId, refId) en cualquier hueco y le suma la cantidad.
+// Si no queda ninguna (caso raro — se quitó de la zona entre medio), crea una fila nueva
+// en la primera balda: un hueco admite cualquier cantidad de ítems, así que ya no hace
+// falta buscar una celda libre ni hay forma de que la zona "esté llena".
 export async function restoreStock(
   tx: Tx,
   zoneId: string,
@@ -81,7 +80,7 @@ export async function restoreStock(
     .select({ id: sensorStock.id, quantity: sensorStock.quantity })
     .from(sensorStock)
     .where(and(eq(sensorStock.zoneId, zoneId), eq(stockColumn(kind), refId)))
-    .orderBy(asc(sensorStock.row), asc(sensorStock.col))
+    .orderBy(asc(sensorStock.row), asc(sensorStock.createdAt))
     .limit(1)
     .for("update");
 
@@ -93,28 +92,13 @@ export async function restoreStock(
     return {};
   }
 
-  const [zone] = await tx.select({ rows: zones.rows, cols: zones.cols }).from(zones).where(eq(zones.id, zoneId));
+  const [zone] = await tx.select({ id: zones.id }).from(zones).where(eq(zones.id, zoneId));
   if (!zone) return { warning: "No se pudo restaurar el stock: la zona ya no existe." };
 
-  const occupied = await tx
-    .select({ row: sensorStock.row, col: sensorStock.col })
-    .from(sensorStock)
-    .where(eq(sensorStock.zoneId, zoneId));
-  const occupiedCells = new Set(occupied.map((c) => `${c.row}-${c.col}`));
-
-  for (let row = 0; row < zone.rows; row++) {
-    for (let col = 0; col < zone.cols; col++) {
-      if (occupiedCells.has(`${row}-${col}`)) continue;
-      await tx.insert(sensorStock).values(
-        kind === "sensor"
-          ? { zoneId, sensorId: refId, accessoryId: null, quantity, row, col }
-          : { zoneId, sensorId: null, accessoryId: refId, quantity, row, col },
-      );
-      return {};
-    }
-  }
-
-  return {
-    warning: "No se pudo restaurar el stock automáticamente: la zona no tiene celdas libres. Ajústalo a mano en Stock.",
-  };
+  await tx.insert(sensorStock).values(
+    kind === "sensor"
+      ? { zoneId, sensorId: refId, accessoryId: null, quantity, row: 0 }
+      : { zoneId, sensorId: null, accessoryId: refId, quantity, row: 0 },
+  );
+  return {};
 }

@@ -5,17 +5,8 @@ import Link from "next/link";
 import { Plus, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { AddStockModal } from "@/components/inventario/AddStockModal";
-import type { ZoneGridCell } from "@/components/inventario/ZoneGrid";
+import type { ShelfZone } from "@/components/inventario/Shelving";
 
-type Zone = {
-  id: string;
-  name: string;
-  location: string | null;
-  rows: number;
-  cols: number;
-  rowLabels: string[] | null;
-  stock: ZoneGridCell[];
-};
 type ItemOption = { id: string; name: string; type: string };
 
 export function ZonasPageActions({
@@ -23,7 +14,7 @@ export function ZonasPageActions({
   sensorOptions,
   accessoryOptions,
 }: {
-  zones: Zone[];
+  zones: ShelfZone[];
   sensorOptions: ItemOption[];
   accessoryOptions: ItemOption[];
 }) {
