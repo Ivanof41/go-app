@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { db } from "@/db";
@@ -10,116 +10,7 @@ import { TOP_ROW, huecoLabel, isValidHueco } from "@/lib/inventario/shelves";
 
 export type ActionState = { error?: string; success?: string } | undefined;
 
-// --- Zonas ---
-
-const zoneSchema = z.object({
-  name: z.string().trim().min(2, "El nombre es muy corto").max(120),
-  location: z.string().trim().max(255).optional().or(z.literal("")),
-  furniture: z.string().trim().max(120).optional().or(z.literal("")),
-  rows: z.coerce.number().int().min(1, "Mínimo 1 balda").max(12, "Máximo 12 baldas"),
-  hasTop: z.boolean(),
-});
-
-function parseZoneForm(formData: FormData) {
-  return {
-    name: formData.get("name"),
-    location: formData.get("location"),
-    furniture: formData.get("furniture"),
-    rows: formData.get("rows"),
-    hasTop: formData.get("hasTop") === "true",
-  };
-}
-
-export async function createZoneAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
-
-  const parsed = zoneSchema.safeParse(parseZoneForm(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
-
-  const [existing] = await db.select({ id: zones.id }).from(zones).where(eq(zones.name, parsed.data.name));
-  if (existing) return { error: "Ya existe una zona con ese nombre" };
-
-  const [{ total }] = await db.select({ total: count() }).from(zones);
-
-  await db.insert(zones).values({
-    name: parsed.data.name,
-    location: parsed.data.location || null,
-    furniture: parsed.data.furniture || null,
-    rows: parsed.data.rows,
-    hasTop: parsed.data.hasTop,
-    position: total,
-  });
-
-  revalidatePath("/inventario/zonas");
-  return { success: "Zona creada" };
-}
-
-const editZoneSchema = zoneSchema.extend({ id: z.string().uuid("Id inválido") });
-
-export async function updateZoneAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
-
-  const parsed = editZoneSchema.safeParse({ id: formData.get("id"), ...parseZoneForm(formData) });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
-
-  const [existing] = await db.select({ id: zones.id }).from(zones).where(eq(zones.name, parsed.data.name));
-  if (existing && existing.id !== parsed.data.id) return { error: "Ya existe una zona con ese nombre" };
-
-  const [{ maxRow, hasTopStock }] = await db
-    .select({
-      maxRow: sql<number | null>`max(${sensorStock.row})`,
-      hasTopStock: sql<boolean>`coalesce(bool_or(${sensorStock.row} = ${TOP_ROW}), false)`,
-    })
-    .from(sensorStock)
-    .where(eq(sensorStock.zoneId, parsed.data.id));
-  if (maxRow !== null && maxRow >= parsed.data.rows) {
-    return {
-      error: `No se puede reducir la estantería: hay stock en la balda ${maxRow + 1}. Muévelo o quítalo primero.`,
-    };
-  }
-  if (hasTopStock && !parsed.data.hasTop) {
-    return { error: "No se puede quitar la parte de arriba: tiene stock. Muévelo o quítalo primero." };
-  }
-
-  await db
-    .update(zones)
-    .set({
-      name: parsed.data.name,
-      location: parsed.data.location || null,
-      furniture: parsed.data.furniture || null,
-      rows: parsed.data.rows,
-      hasTop: parsed.data.hasTop,
-      updatedAt: new Date(),
-    })
-    .where(eq(zones.id, parsed.data.id));
-
-  revalidatePath("/inventario/zonas");
-  return { success: "Zona actualizada" };
-}
-
-const idSchema = z.object({ id: z.string().uuid("Id inválido") });
-
-export async function deleteZoneAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
-
-  const parsed = idSchema.safeParse({ id: formData.get("id") });
-  if (!parsed.success) return { error: "Id inválido" };
-
-  const [{ total }] = await db
-    .select({ total: count() })
-    .from(sensorStock)
-    .where(eq(sensorStock.zoneId, parsed.data.id));
-  if (total > 0) {
-    return { error: `No puedes eliminar esta zona: tiene ${total} registro(s) de stock asociado(s)` };
-  }
-
-  await db.delete(zones).where(eq(zones.id, parsed.data.id));
-  revalidatePath("/inventario/zonas");
-  return { success: "Zona eliminada" };
-}
+// --- Baldas ---
 
 const renameRowSchema = z.object({
   zoneId: z.string().uuid("Id inválido"),

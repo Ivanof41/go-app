@@ -105,19 +105,3 @@ export async function getAccessoryOptions() {
     .from(accessories)
     .orderBy(asc(accessories.name));
 }
-
-// Lista liviana para /inventario/zonas/gestionar: no necesita el stock de
-// getZonesWithStock(), solo los campos propios de la zona.
-export async function listZones() {
-  return db
-    .select({
-      id: zones.id,
-      name: zones.name,
-      location: zones.location,
-      furniture: zones.furniture,
-      rows: zones.rows,
-      hasTop: zones.hasTop,
-    })
-    .from(zones)
-    .orderBy(asc(zones.position), asc(zones.name));
-}
