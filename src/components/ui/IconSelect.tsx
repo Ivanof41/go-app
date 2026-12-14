@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, type LucideIcon } from "lucide-react";
+import { ChevronDown, Search, type LucideIcon } from "lucide-react";
 import { clsx } from "@/lib/clsx";
 
 type IconOption = { value: string; label: string; icon: LucideIcon };
@@ -19,12 +19,16 @@ export function IconSelect({
   value,
   onChange,
   iconOnly,
+  searchable,
 }: {
   id?: string;
   options: readonly IconOption[];
   value: string;
   onChange: (value: string) => void;
   iconOnly?: boolean;
+  // Buscador arriba del desplegable, para listas largas (p. ej. los ~80 sensores en
+  // "Agregar stock"). Solo aplica al modo con etiqueta.
+  searchable?: boolean;
 }) {
   if (iconOnly) {
     return (
@@ -50,23 +54,32 @@ export function IconSelect({
     );
   }
 
-  return <LabeledIconSelect id={id} options={options} value={value} onChange={onChange} />;
+  return <LabeledIconSelect id={id} options={options} value={value} onChange={onChange} searchable={searchable} />;
 }
 
 const PANEL_MAX_HEIGHT = 288;
+
+// Sin tildes ni mayúsculas: "caudalimetro" encuentra "Caudalímetro".
+function normalize(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
 
 function LabeledIconSelect({
   id,
   options,
   value,
   onChange,
+  searchable,
 }: {
   id?: string;
   options: readonly IconOption[];
   value: string;
   onChange: (value: string) => void;
+  searchable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [highlighted, setHighlighted] = useState(0);
   const [position, setPosition] = useState<{
     top?: number;
     bottom?: number;
@@ -79,9 +92,30 @@ function LabeledIconSelect({
 
   const selected = options.find((o) => o.value === value) ?? options[options.length - 1];
 
+  // Todas las palabras tienen que aparecer, en cualquier orden: "rut 4g" encuentra
+  // "RUT200 · Router industrial 4G".
+  const filtered = useMemo(() => {
+    const words = normalize(query).split(/\s+/).filter(Boolean);
+    if (words.length === 0) return options;
+    return options.filter((o) => {
+      const label = normalize(o.label);
+      return words.every((w) => label.includes(w));
+    });
+  }, [options, query]);
+
   useEffect(() => {
     if (open) panelRef.current?.querySelector("[data-selected]")?.scrollIntoView({ block: "nearest" });
   }, [open]);
+
+  useEffect(() => {
+    if (open && searchable) panelRef.current?.querySelector("[data-highlighted]")?.scrollIntoView({ block: "nearest" });
+  }, [open, searchable, highlighted]);
+
+  function choose(next: string) {
+    onChange(next);
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -90,8 +124,13 @@ function LabeledIconSelect({
       if (triggerRef.current?.contains(e.target as Node) || panelRef.current?.contains(e.target as Node)) return;
       setOpen(false);
     }
+    // En fase de captura y cortando la propagación: Escape cierra solo el desplegable,
+    // no también el Modal que lo contiene (que escucha Escape en document).
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
     }
     function onScroll(e: Event) {
       if (panelRef.current?.contains(e.target as Node)) return;
@@ -99,11 +138,11 @@ function LabeledIconSelect({
     }
 
     document.addEventListener("mousedown", onDocMouseDown);
-    document.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("mousedown", onDocMouseDown);
-      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("scroll", onScroll, true);
     };
   }, [open]);
@@ -130,6 +169,8 @@ function LabeledIconSelect({
         maxHeight: Math.min(PANEL_MAX_HEIGHT, openUp ? above : below),
       });
     }
+    setQuery("");
+    setHighlighted(Math.max(0, options.findIndex((o) => o.value === value)));
     setOpen(true);
   }
 
@@ -158,28 +199,70 @@ function LabeledIconSelect({
           <div
             ref={panelRef}
             style={position}
-            className="fixed z-[1200] overflow-y-auto rounded-md border border-c24-border bg-white py-1 shadow-lg"
+            className="fixed z-[1200] flex flex-col overflow-hidden rounded-md border border-c24-border bg-white shadow-lg"
           >
-            {options.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                data-selected={o.value === value || undefined}
-                onClick={() => {
-                  onChange(o.value);
-                  setOpen(false);
-                }}
-                className={clsx(
-                  "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition",
-                  o.value === value
-                    ? "bg-c24-teal-light font-medium text-c24-navy"
-                    : "text-c24-navy hover:bg-c24-teal-light/60",
-                )}
-              >
-                <o.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={o.value === value ? 2 : 1.75} />
-                {o.label}
-              </button>
-            ))}
+            {searchable && (
+              <div className="relative shrink-0 border-b border-c24-border p-2">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-4.5 h-4 w-4 -translate-y-1/2 text-c24-text-muted"
+                  strokeWidth={1.75}
+                />
+                <input
+                  autoFocus
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setHighlighted(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setHighlighted((h) => Math.min(h + 1, filtered.length - 1));
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setHighlighted((h) => Math.max(h - 1, 0));
+                    } else if (e.key === "Enter") {
+                      e.preventDefault();
+                      const option = filtered[highlighted];
+                      if (option) choose(option.value);
+                    }
+                  }}
+                  placeholder="Buscar…"
+                  aria-label="Buscar"
+                  className="w-full rounded-md border border-c24-border bg-white py-2 pr-3 pl-8 text-sm text-c24-navy outline-none placeholder:text-c24-text-muted/60 focus:border-c24-teal focus:ring-2 focus:ring-c24-teal/30"
+                />
+              </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto py-1">
+              {filtered.map((o, i) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  data-selected={o.value === value || undefined}
+                  data-highlighted={(searchable && i === highlighted) || undefined}
+                  onMouseEnter={() => searchable && setHighlighted(i)}
+                  onClick={() => choose(o.value)}
+                  className={clsx(
+                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition",
+                    o.value === value ? "font-medium text-c24-navy" : "text-c24-navy",
+                    // Con buscador se resalta solo la fila activa (la que elige Enter, que
+                    // sigue al ratón y a las flechas); sin él, la opción seleccionada.
+                    (searchable ? i === highlighted : o.value === value)
+                      ? "bg-c24-teal-light"
+                      : "hover:bg-c24-teal-light/60",
+                  )}
+                >
+                  <o.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={o.value === value ? 2 : 1.75} />
+                  {o.label}
+                </button>
+              ))}
+              {filtered.length === 0 && (
+                <p className="px-3 py-3 text-center text-sm text-c24-text-muted">
+                  Nada coincide con &ldquo;{query}&rdquo;
+                </p>
+              )}
+            </div>
           </div>,
           document.body,
         )}
