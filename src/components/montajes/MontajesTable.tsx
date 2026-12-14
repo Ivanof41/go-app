@@ -22,6 +22,7 @@ export type MontajeRow = {
   totalCost: number;
   totalSale: number;
   createdAt: Date;
+  assignees: { id: string; name: string }[];
 };
 
 function formatMoney(n: number) {
@@ -34,7 +35,7 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "clientName", label: "Cliente" },
   { key: "address", label: "Dirección" },
   { key: "status", label: "Estado" },
-  { key: "itemCount", label: "Nº sensores" },
+  { key: "itemCount", label: "Nº dispositivos" },
   { key: "totalCost", label: "Costo" },
   { key: "totalSale", label: "Venta" },
   { key: "profit", label: "Beneficio" },
@@ -45,7 +46,19 @@ const COLUMNS: { key: SortKey; label: string }[] = [
 // coherente con el proceso real (Preparado -> Iniciado -> Completado).
 const STATUS_ORDER: Record<MontajeStatus, number> = { preparado: 0, iniciado: 1, completado: 2 };
 
-export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: MontajeRow[]; installLinkBaseUrl: string }) {
+// isAdmin: borrar y el enlace del técnico. canEdit: editar (montajes asignados, ya filtrados
+// en el servidor). Sin canEdit la fila abre el montaje en modo consulta.
+export function MontajesTable({
+  montajes,
+  installLinkBaseUrl,
+  isAdmin,
+  canEdit,
+}: {
+  montajes: MontajeRow[];
+  installLinkBaseUrl: string;
+  isAdmin: boolean;
+  canEdit: boolean;
+}) {
   const router = useRouter();
   const [deleteTarget, setDeleteTarget] = useState<MontajeRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -138,6 +151,7 @@ export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: Mont
                   </th>
                 );
               })}
+              <th className="px-3 py-2 font-medium">Instaladores</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -148,7 +162,7 @@ export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: Mont
               return (
               <tr
                 key={m.id}
-                onClick={() => router.push(`/montajes/${m.id}?edit=1`)}
+                onClick={() => router.push(canEdit ? `/montajes/${m.id}?edit=1` : `/montajes/${m.id}`)}
                 className="cursor-pointer transition hover:bg-c24-teal-light/50"
               >
                 <td className="px-3 py-2.5 text-c24-navy">{m.clientName}</td>
@@ -172,6 +186,13 @@ export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: Mont
                 <td className="px-3 py-2.5 whitespace-nowrap text-c24-navy">{formatMoney(m.totalSale)}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap text-c24-navy">{formatMoney(m.totalSale - m.totalCost)}</td>
                 <td className="px-3 py-2.5 text-c24-navy">{new Date(m.createdAt).toLocaleDateString("es-ES")}</td>
+                <td className="max-w-[180px] truncate px-3 py-2.5 text-c24-navy" title={m.assignees.map((a) => a.name).join(", ")}>
+                  {m.assignees.length > 0 ? (
+                    m.assignees.map((a) => a.name).join(", ")
+                  ) : (
+                    <span className="text-c24-text-muted">Sin asignar</span>
+                  )}
+                </td>
                 <td className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                   {/* Sin condición de estado, a diferencia del enlace de abajo: la ficha
                       se imprime para meter en la caja ANTES de salir, con el montaje
@@ -189,7 +210,7 @@ export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: Mont
                   </Tooltip>
                   {/* Igual que en la cabecera de Gestión: solo tiene sentido armar el
                       enlace del técnico una vez que el kit salió de la oficina. */}
-                  {m.startedAt && (
+                  {isAdmin && m.startedAt && (
                     <Tooltip label="Enlace para el técnico">
                       <button
                         type="button"
@@ -201,6 +222,7 @@ export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: Mont
                       </button>
                     </Tooltip>
                   )}
+                  {canEdit && (
                   <Tooltip label="Editar montaje">
                     <Link
                       href={`/montajes/${m.id}?edit=1`}
@@ -210,6 +232,8 @@ export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: Mont
                       <Pencil className="h-4 w-4" strokeWidth={1.75} />
                     </Link>
                   </Tooltip>
+                  )}
+                  {isAdmin && (
                   <Tooltip label="Eliminar montaje">
                     <button
                       type="button"
@@ -223,6 +247,7 @@ export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: Mont
                       <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                     </button>
                   </Tooltip>
+                  )}
                 </td>
               </tr>
               );
@@ -230,7 +255,11 @@ export function MontajesTable({ montajes, installLinkBaseUrl }: { montajes: Mont
           </tbody>
         </table>
       </div>
-      {montajes.length === 0 && <p className="mt-4 text-sm text-c24-text-muted">Sin montajes todavía.</p>}
+      {montajes.length === 0 && (
+        <p className="mt-4 text-sm text-c24-text-muted">
+          {isAdmin ? "Sin montajes todavía." : "Todavía no tienes montajes asignados."}
+        </p>
+      )}
 
       {deleteTarget && (
         <ConfirmDialog

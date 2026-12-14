@@ -22,7 +22,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!email || !password) return null;
 
         const [user] = await db.select().from(users).where(eq(users.email, email));
-        if (!user) return null;
+        if (!user || !user.active) return null;
 
         const valid = await verifyPassword(password, user.passwordHash);
         if (!valid) return null;

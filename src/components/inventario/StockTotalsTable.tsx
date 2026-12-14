@@ -31,7 +31,15 @@ type ZoneForLocations = {
   stock: { id: string; row: number; slot: string; kind: "sensor" | "accessory"; itemId: string; quantity: number }[];
 };
 
-export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones: ZoneForLocations[] }) {
+export function StockTotalsTable({
+  rows,
+  zones,
+  canEdit = true,
+}: {
+  rows: StockTotalRow[];
+  zones: ZoneForLocations[];
+  canEdit?: boolean;
+}) {
   const [sortKey, setSortKey] = useState<SortKey>("itemName");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [editTarget, setEditTarget] = useState<StockTotalRow | null>(null);
@@ -139,8 +147,8 @@ export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones
               return (
                 <tr
                   key={`${row.kind}-${row.itemId}`}
-                  onClick={() => setEditTarget(row)}
-                  className="cursor-pointer transition hover:bg-c24-teal-light/50"
+                  onClick={canEdit ? () => setEditTarget(row) : undefined}
+                  className={clsx("transition hover:bg-c24-teal-light/50", canEdit && "cursor-pointer")}
                 >
                   <td className="px-3 py-2.5">
                     <span
@@ -157,6 +165,8 @@ export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones
                   <td className="px-3 py-2.5 text-c24-navy">{formatEuro(row.purchasePrice)}</td>
                   <td className="px-3 py-2.5 text-c24-navy">{formatEuro(row.salePrice)}</td>
                   <td className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    {canEdit && (
+                    <>
                     <Tooltip label="Modificar cantidades">
                       <button
                         type="button"
@@ -180,6 +190,8 @@ export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                       </button>
                     </Tooltip>
+                    </>
+                    )}
                   </td>
                 </tr>
               );

@@ -13,7 +13,7 @@ export default async function ProtectedLayout({
 
   return (
     <div className="flex min-h-screen bg-white">
-      <Sidebar />
+      <Sidebar user={{ role: user.role, permissions: user.permissions }} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar user={user} />
         <main className="flex-1 overflow-y-auto">{children}</main>

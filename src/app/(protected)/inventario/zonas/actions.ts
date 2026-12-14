@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { authorize } from "@/lib/authz";
 import { db } from "@/db";
 import { zones, sensorStock } from "@/db/schema";
 import {
@@ -27,8 +27,8 @@ const renameRowSchema = z.object({
 });
 
 export async function renameZoneRowAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("stock");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = renameRowSchema.safeParse({
     zoneId: formData.get("zoneId"),
@@ -115,8 +115,8 @@ export async function saveBaldaAction(input: {
   items: { id: string; slot: string; quantity: number | null }[];
   additions: { kind: "sensor" | "accessory"; itemId: string; quantity: number; slot: string }[];
 }): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("stock");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = baldaSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -207,8 +207,8 @@ export async function addStockAction(input: {
   slot?: string;
   quantity: number;
 }): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("stock");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = addStockSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -266,8 +266,8 @@ const bulkStockSchema = z
 export async function updateStockCellsAction(
   entries: { id: string; quantity: number | null }[],
 ): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("stock");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = bulkStockSchema.safeParse(entries);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -292,8 +292,8 @@ export async function updateStockCellsAction(
 const itemSchema = z.object({ kind: kindSchema, itemId: z.string().uuid() });
 
 export async function removeItemStockAction(kind: "sensor" | "accessory", itemId: string): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("stock");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = itemSchema.safeParse({ kind, itemId });
   if (!parsed.success) return { error: "Datos inválidos" };
@@ -321,8 +321,8 @@ export async function moveStockAction(input: {
   row: number;
   slot?: string;
 }): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("stock");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = moveSchema.safeParse(input);
   if (!parsed.success) return { error: "Datos inválidos" };

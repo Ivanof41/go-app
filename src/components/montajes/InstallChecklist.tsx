@@ -22,7 +22,9 @@ export type InstallItemRow = {
   updatedAt: Date;
 };
 
-export function InstallChecklist({ items }: { items: InstallItemRow[] }) {
+// canEdit = false: solo consulta (permiso "Ver" en Montajes) — se ve el estado y la foto,
+// pero no se puede marcar ni cambiar nada.
+export function InstallChecklist({ items, canEdit = true }: { items: InstallItemRow[]; canEdit?: boolean }) {
   const [photoTarget, setPhotoTarget] = useState<InstallItemRow | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -106,7 +108,7 @@ export function InstallChecklist({ items }: { items: InstallItemRow[] }) {
                         <button
                           type="button"
                           onClick={() => handleToggle(item)}
-                          disabled={isPending && pendingId === item.id}
+                          disabled={!canEdit || (isPending && pendingId === item.id)}
                           className={clsx(
                             "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-60",
                             installed
@@ -115,9 +117,21 @@ export function InstallChecklist({ items }: { items: InstallItemRow[] }) {
                           )}
                         >
                           <Check className="h-3.5 w-3.5" strokeWidth={2} />
-                          {installed ? "Instalado" : "Marcar instalado"}
+                          {installed ? "Instalado" : canEdit ? "Marcar instalado" : "Pendiente"}
                         </button>
 
+                        {!canEdit ? (
+                          item.installedPhotoPath && (
+                            <a
+                              href={`/api/montajes/uploads/${item.id}/instalada`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex items-center gap-1 text-xs font-medium text-c24-teal-dark hover:underline"
+                            >
+                              <Camera className="h-3.5 w-3.5" strokeWidth={1.75} /> Ver foto
+                            </a>
+                          )
+                        ) : (
                         <button
                           type="button"
                           onClick={() => setPhotoTarget(item)}
@@ -126,6 +140,7 @@ export function InstallChecklist({ items }: { items: InstallItemRow[] }) {
                           <Camera className="h-3.5 w-3.5" strokeWidth={1.75} />
                           {item.installedPhotoPath ? "Ver/cambiar foto" : "Añadir foto"}
                         </button>
+                        )}
                       </div>
                     </div>
                   </div>

@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser } from "@/lib/current-user";
+import { canAccessMontaje, requirePage } from "@/lib/authz";
 import { getMontajeById, listMontajeItems } from "@/lib/montajes/queries";
 import { getSensorTypeIcon } from "@/lib/inventario/sensor-types";
 import { groupItemsBySensor } from "@/lib/montajes/group-items";
@@ -14,10 +14,11 @@ import { PrintButton } from "@/components/montajes/PrintButton";
 // acá abajo) — a diferencia de /i/[token], esta ficha SÍ es solo para el equipo, no para
 // mandar por WhatsApp sin cuenta.
 export default async function MontajePdfPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await requirePage("montajes");
 
   const { id } = await params;
+  // Un instalador solo puede abrir los montajes que tiene asignados.
+  if (!(await canAccessMontaje(user, id))) redirect("/montajes");
   const montaje = await getMontajeById(id);
   if (!montaje) redirect("/montajes");
 
@@ -68,11 +69,11 @@ export default async function MontajePdfPage({ params }: { params: Promise<{ id:
 
           <section className="mt-8">
             <h2 className="text-sm font-semibold tracking-wide text-c24-text-muted uppercase">
-              Sensores a instalar ({items.length})
+              Dispositivos a instalar ({items.length})
             </h2>
 
             {items.length === 0 ? (
-              <p className="mt-3 text-sm text-c24-text-muted">Este montaje todavía no tiene sensores cargados.</p>
+              <p className="mt-3 text-sm text-c24-text-muted">Este montaje todavía no tiene dispositivos cargados.</p>
             ) : (
               <div className="mt-4 flex flex-col gap-6">
                 {groups.map((group) => {

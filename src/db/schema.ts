@@ -12,7 +12,9 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  primaryKey,
 } from "drizzle-orm/pg-core";
+import type { Permissions } from "../lib/permissions";
 
 export const userRole = pgEnum("user_role", ["admin", "user"]);
 
@@ -22,6 +24,12 @@ export const users = pgTable("users", {
   passwordHash: varchar("password_hash", { length: 255 }).notNull(),
   name: varchar("name", { length: 150 }).notNull(),
   role: userRole("role").notNull().default("user"),
+  // Qué puede ver/editar un usuario normal por sección ({ stock: "view", montajes: "edit" }).
+  // Al admin no se le mira: tiene todo. Ver lib/permissions.ts.
+  permissions: jsonb("permissions").$type<Permissions>().notNull().default({}),
+  // Desactivar en vez de borrar: se conserva quién hizo qué. Un usuario inactivo no puede
+  // entrar y su sesión abierta deja de valer en la siguiente petición (getCurrentUser).
+  active: boolean("active").notNull().default(true),
   avatar: text("avatar"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -176,6 +184,22 @@ export const montajes = pgTable("montajes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Instaladores asignados a un montaje. Un usuario normal solo ve los montajes en los que
+// figura aquí; el admin los ve todos. Varios por montaje (suelen ir en pareja).
+export const montajeAssignees = pgTable(
+  "montaje_assignees",
+  {
+    montajeId: uuid("montaje_id")
+      .notNull()
+      .references(() => montajes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.montajeId, t.userId] })],
+);
 
 // Un ítem = un sensor físico colocado en un punto concreto del montaje ("para cada
 // sensor"), no un cubo de cantidad — a diferencia de sensor_accessories no lleva quantity.

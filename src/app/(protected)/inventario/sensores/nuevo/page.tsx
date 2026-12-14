@@ -1,14 +1,12 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser } from "@/lib/current-user";
+import { requirePage } from "@/lib/authz";
 import { Card } from "@/components/ui/Card";
 import { SensorForm } from "@/components/inventario/SensorForm";
 import { listBrands, listProviders, listTechnologies } from "@/lib/inventario/queries";
 
 export default async function NuevoSensorPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  await requirePage("dispositivos", "edit");
 
   const [brands, technologies, providers] = await Promise.all([
     listBrands(),
@@ -27,7 +25,7 @@ export default async function NuevoSensorPage() {
 
       <Card className="mt-4" light>
         <SensorForm
-          title="Nuevo sensor"
+          title="Nuevo dispositivo"
           brands={brands}
           technologies={technologies}
           providers={providers}

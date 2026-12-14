@@ -141,6 +141,13 @@
       "when": 1796820307216,
       "tag": "0019_casillas_balda",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797250423073,
+      "tag": "0020_roles_permisos",
+      "breakpoints": true
     }
   ]
 }

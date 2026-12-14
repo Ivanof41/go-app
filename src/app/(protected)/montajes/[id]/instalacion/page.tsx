@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser } from "@/lib/current-user";
+import { canAccessMontaje, requirePage } from "@/lib/authz";
+import { can } from "@/lib/permissions";
 import { getMontajeById, listMontajeItems } from "@/lib/montajes/queries";
 import { Card } from "@/components/ui/Card";
 import { MontajeTabs } from "@/components/montajes/MontajeTabs";
@@ -9,10 +10,11 @@ import { InstallProgress } from "@/components/montajes/InstallProgress";
 import { InstallChecklist } from "@/components/montajes/InstallChecklist";
 
 export default async function MontajeInstalacionPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await requirePage("montajes");
 
   const { id } = await params;
+  // Un instalador solo puede abrir los montajes que tiene asignados.
+  if (!(await canAccessMontaje(user, id))) redirect("/montajes");
   const montaje = await getMontajeById(id);
   if (!montaje) redirect("/montajes");
 
@@ -51,11 +53,11 @@ export default async function MontajeInstalacionPage({ params }: { params: Promi
             {items.length === 0 ? (
               <Card dashed className="flex flex-col items-center gap-1 py-12 text-center">
                 <p className="text-sm text-white/60">
-                  Todavía no hay sensores añadidos. Agrégalos primero desde la pestaña Gestión.
+                  Todavía no hay dispositivos añadidos. Agrégalos primero desde la pestaña Gestión.
                 </p>
               </Card>
             ) : (
-              <InstallChecklist items={items} />
+              <InstallChecklist items={items} canEdit={can(user, "montajes", "edit")} />
             )}
           </>
         )}

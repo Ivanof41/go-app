@@ -1,13 +1,12 @@
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/current-user";
+import { requirePage } from "@/lib/authz";
+import { can } from "@/lib/permissions";
 import { ZonasPageActions } from "@/components/inventario/ZonasPageActions";
 import { StockTabs } from "@/components/inventario/StockTabs";
 import { getAccessoryOptions, getSensorOptions, getZonesWithStock } from "@/lib/inventario/zones-queries";
 import { buildStockTotals } from "@/lib/inventario/stock-totals";
 
 export default async function ZonasPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await requirePage("stock");
 
   const [{ tab }, zones, sensorOptions, accessoryOptions] = await Promise.all([
     searchParams,
@@ -18,6 +17,7 @@ export default async function ZonasPage({ searchParams }: { searchParams: Promis
   // Zonas (la maqueta) es la pestaña por defecto; ?tab=resumen abre el Resumen.
   const initialTab = tab === "resumen" ? "resumen" : "zonas";
 
+  const canEdit = can(user, "stock", "edit");
   const allStock = zones.flatMap((z) => z.stock);
   const totalCost = allStock.reduce((sum, s) => sum + ((s.purchasePrice ?? 0) + s.accessoriesCost) * s.quantity, 0);
   const totalSale = allStock.reduce((sum, s) => sum + ((s.salePrice ?? 0) + s.accessoriesSale) * s.quantity, 0);
@@ -33,7 +33,7 @@ export default async function ZonasPage({ searchParams }: { searchParams: Promis
           <h1 className="text-2xl font-semibold text-c24-navy">Stock</h1>
           <p className="mt-1 text-sm text-c24-text-muted">Cuánto stock hay en cada zona</p>
         </div>
-        <ZonasPageActions zones={zones} sensorOptions={sensorOptions} accessoryOptions={accessoryOptions} />
+        {canEdit && <ZonasPageActions zones={zones} sensorOptions={sensorOptions} accessoryOptions={accessoryOptions} />}
       </div>
 
       <div className="mt-8">
@@ -46,6 +46,7 @@ export default async function ZonasPage({ searchParams }: { searchParams: Promis
           totalSale={totalSale}
           missingPriceCount={missingPriceCount}
           initialTab={initialTab}
+          canEdit={canEdit}
         />
       </div>
     </div>

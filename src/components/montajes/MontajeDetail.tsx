@@ -11,8 +11,8 @@ import { MontajeItemsList, type MontajeItemRow } from "@/components/montajes/Mon
 import { MontajeItemModal } from "@/components/montajes/MontajeItemModal";
 import { StartMontajeModal } from "@/components/montajes/StartMontajeModal";
 
-type SensorOption = { id: string; name: string; type: string };
-type AccessoryOption = { id: string; name: string; type: string };
+type SensorOption = { id: string; name: string; type: string; stock?: number };
+type AccessoryOption = { id: string; name: string; type: string; stock?: number };
 
 function formatMoney(n: number) {
   return n.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
@@ -24,12 +24,14 @@ export function MontajeDetail({
   items,
   sensorOptions,
   accessoryOptions,
+  canEdit,
 }: {
   montajeId: string;
   startedAt: Date | null;
   items: MontajeItemRow[];
   sensorOptions: SensorOption[];
   accessoryOptions: AccessoryOption[];
+  canEdit: boolean;
 }) {
   const [showAdd, setShowAdd] = useState(false);
   const [showStart, setShowStart] = useState(false);
@@ -58,7 +60,7 @@ export function MontajeDetail({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h2 className="text-xs font-semibold tracking-wide text-c24-text-muted uppercase">
-            Sensores a instalar ({items.length})
+            Dispositivos a instalar ({items.length})
           </h2>
           <span className={clsx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", status.className)}>
             <StatusIcon className="h-3.5 w-3.5" strokeWidth={2} />
@@ -67,6 +69,7 @@ export function MontajeDetail({
           {status.note && <span className="text-xs text-c24-text-muted">{status.note}</span>}
         </div>
 
+        {canEdit && (
         <div className="flex items-center gap-2">
           {!startedAt && items.length > 0 && (
             <Button type="button" variant="ghost" fullWidth={false} onClick={() => setShowStart(true)}>
@@ -81,11 +84,12 @@ export function MontajeDetail({
           {items.length > 0 && (
             <Button type="button" fullWidth={false} onClick={() => setShowAdd(true)}>
               <span className="flex items-center gap-1.5">
-                <Plus className="h-4 w-4" strokeWidth={1.75} /> Añadir sensor
+                <Plus className="h-4 w-4" strokeWidth={1.75} /> Añadir dispositivo
               </span>
             </Button>
           )}
         </div>
+        )}
       </div>
 
       {undoError && <p className="mt-2 rounded-md bg-c24-danger-light px-3 py-2 text-sm text-c24-danger">{undoError}</p>}
@@ -107,12 +111,14 @@ export function MontajeDetail({
       <div className="mt-3">
         {items.length === 0 ? (
           <Card dashed className="flex flex-col items-center gap-3 py-12 text-center">
-            <p className="text-sm text-white/60">Todavía no hay sensores añadidos a este montaje.</p>
-            <Button type="button" dark fullWidth={false} onClick={() => setShowAdd(true)}>
-              <span className="flex items-center gap-1.5">
-                <Plus className="h-4 w-4" strokeWidth={1.75} /> Añadir sensor
-              </span>
-            </Button>
+            <p className="text-sm text-white/60">Todavía no hay dispositivos añadidos a este montaje.</p>
+            {canEdit && (
+              <Button type="button" dark fullWidth={false} onClick={() => setShowAdd(true)}>
+                <span className="flex items-center gap-1.5">
+                  <Plus className="h-4 w-4" strokeWidth={1.75} /> Añadir dispositivo
+                </span>
+              </Button>
+            )}
           </Card>
         ) : (
           <MontajeItemsList
@@ -120,11 +126,12 @@ export function MontajeDetail({
             items={items}
             sensorOptions={sensorOptions}
             accessoryOptions={accessoryOptions}
+            canEdit={canEdit}
           />
         )}
       </div>
 
-      {showAdd && (
+      {canEdit && showAdd && (
         <MontajeItemModal
           montajeId={montajeId}
           sensorOptions={sensorOptions}
@@ -134,7 +141,7 @@ export function MontajeDetail({
         />
       )}
 
-      {showStart && (
+      {canEdit && showStart && (
         <StartMontajeModal
           montajeId={montajeId}
           items={items}

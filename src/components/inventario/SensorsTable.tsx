@@ -30,7 +30,7 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "salePrice", label: "P. venta" },
 ];
 
-export function SensorsTable({ sensors }: { sensors: SensorRow[] }) {
+export function SensorsTable({ sensors, canEdit = true }: { sensors: SensorRow[]; canEdit?: boolean }) {
   const router = useRouter();
   const [deleteTarget, setDeleteTarget] = useState<SensorRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -99,7 +99,7 @@ export function SensorsTable({ sensors }: { sensors: SensorRow[] }) {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar sensor…"
+          placeholder="Buscar dispositivo…"
           className="w-full rounded-md border border-c24-border bg-white py-2.5 pr-3 pl-9 text-sm text-c24-navy placeholder:text-c24-text-muted/60 outline-none transition focus:border-c24-teal focus:ring-2 focus:ring-c24-teal/30"
         />
       </div>
@@ -146,8 +146,8 @@ export function SensorsTable({ sensors }: { sensors: SensorRow[] }) {
               return (
                 <tr
                   key={s.id}
-                  onClick={() => router.push(`/inventario/sensores/${s.id}/editar`)}
-                  className="cursor-pointer transition hover:bg-c24-teal-light/50"
+                  onClick={canEdit ? () => router.push(`/inventario/sensores/${s.id}/editar`) : undefined}
+                  className={clsx("transition hover:bg-c24-teal-light/50", canEdit && "cursor-pointer")}
                 >
                   <td className="py-2.5">
                     <span
@@ -177,7 +177,9 @@ export function SensorsTable({ sensors }: { sensors: SensorRow[] }) {
                         </a>
                       </Tooltip>
                     )}
-                    <Tooltip label="Editar sensor">
+                    {canEdit && (
+                      <>
+                        <Tooltip label="Editar dispositivo">
                       <Link
                         href={`/inventario/sensores/${s.id}/editar`}
                         aria-label="Editar"
@@ -186,7 +188,7 @@ export function SensorsTable({ sensors }: { sensors: SensorRow[] }) {
                         <Pencil className="h-4 w-4" strokeWidth={1.75} />
                       </Link>
                     </Tooltip>
-                    <Tooltip label="Eliminar sensor">
+                    <Tooltip label="Eliminar dispositivo">
                       <button
                         type="button"
                         aria-label="Eliminar"
@@ -199,6 +201,8 @@ export function SensorsTable({ sensors }: { sensors: SensorRow[] }) {
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                       </button>
                     </Tooltip>
+                      </>
+                    )}
                   </td>
                 </tr>
               );
@@ -206,14 +210,14 @@ export function SensorsTable({ sensors }: { sensors: SensorRow[] }) {
           </tbody>
         </table>
       </div>
-      {sensors.length === 0 && <p className="mt-4 text-sm text-c24-text-muted">Sin sensores todavía.</p>}
+      {sensors.length === 0 && <p className="mt-4 text-sm text-c24-text-muted">Sin dispositivos todavía.</p>}
       {sensors.length > 0 && sortedSensors.length === 0 && (
-        <p className="mt-4 text-sm text-c24-text-muted">Ningún sensor coincide con &ldquo;{search}&rdquo;.</p>
+        <p className="mt-4 text-sm text-c24-text-muted">Ningún dispositivo coincide con &ldquo;{search}&rdquo;.</p>
       )}
 
       {deleteTarget && (
         <ConfirmDialog
-          title="Eliminar sensor"
+          title="Eliminar dispositivo"
           description={`¿Eliminar "${deleteTarget.name}"? Esta acción no se puede deshacer.`}
           isPending={isDeleting}
           error={deleteError}

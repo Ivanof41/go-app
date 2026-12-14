@@ -31,7 +31,7 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "salePrice", label: "P. venta" },
 ];
 
-export function AccessoriesTable({ accessories }: { accessories: AccessoryRow[] }) {
+export function AccessoriesTable({ accessories, canEdit = true }: { accessories: AccessoryRow[]; canEdit?: boolean }) {
   const router = useRouter();
   const [deleteTarget, setDeleteTarget] = useState<AccessoryRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -144,8 +144,8 @@ export function AccessoriesTable({ accessories }: { accessories: AccessoryRow[] 
               return (
                 <tr
                   key={a.id}
-                  onClick={() => router.push(`/inventario/sensores/accesorios/${a.id}/editar`)}
-                  className="cursor-pointer transition hover:bg-c24-teal-light/50"
+                  onClick={canEdit ? () => router.push(`/inventario/sensores/accesorios/${a.id}/editar`) : undefined}
+                  className={clsx("transition hover:bg-c24-teal-light/50", canEdit && "cursor-pointer")}
                 >
                   <td className="py-2.5">
                     <span
@@ -160,7 +160,9 @@ export function AccessoriesTable({ accessories }: { accessories: AccessoryRow[] 
                   <td className="py-2.5 text-c24-navy">{formatEuro(a.purchasePrice)}</td>
                   <td className="py-2.5 text-c24-navy">{formatEuro(a.salePrice)}</td>
                   <td className="py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                    <Tooltip label="Editar accesorio">
+                    {canEdit && (
+                      <>
+                        <Tooltip label="Editar accesorio">
                       <Link
                         href={`/inventario/sensores/accesorios/${a.id}/editar`}
                         aria-label="Editar"
@@ -182,6 +184,8 @@ export function AccessoriesTable({ accessories }: { accessories: AccessoryRow[] 
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                       </button>
                     </Tooltip>
+                      </>
+                    )}
                   </td>
                 </tr>
               );

@@ -5,18 +5,20 @@ import { redirect } from "next/navigation";
 import { mkdir, rm, writeFile } from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
-import { count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { authorize, authorizeAdmin, montajeDenied, montajeItemDenied } from "@/lib/authz";
 import { db } from "@/db";
 import {
   accessories,
+  montajeAssignees,
   montajeItemAccessories,
   montajeItems,
   montajes,
   montajeStockMovements,
   sensorStock,
   sensors,
+  users,
 } from "@/db/schema";
 import { MAX_PHOTO_BYTES, MONTAJES_UPLOADS_DIR, PHOTO_EXT_BY_MIME } from "@/lib/uploads";
 import { deductStock, restoreStock, type StockItemKind } from "@/lib/inventario/stock-movements";
@@ -61,8 +63,8 @@ const montajeSchema = z.object({
 });
 
 export async function createMontajeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorizeAdmin();
+  if (!authz.user) return { error: authz.error };
 
   const parsed = montajeSchema.safeParse({
     clientName: formData.get("clientName"),
@@ -85,8 +87,8 @@ export async function createMontajeAction(_prev: ActionState, formData: FormData
 const montajeUpdateSchema = montajeSchema.extend({ id: z.string().uuid("Id inválido") });
 
 export async function updateMontajeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = montajeUpdateSchema.safeParse({
     id: formData.get("id"),
@@ -97,6 +99,8 @@ export async function updateMontajeAction(_prev: ActionState, formData: FormData
     notes: formData.get("notes") || undefined,
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  const denied = await montajeDenied(authz.user, parsed.data.id);
+  if (denied) return { error: denied };
 
   const { id, ...values } = parsed.data;
   await db
@@ -215,13 +219,15 @@ const startMontajeSchema = z.object({
 // que hay stock, así que el "piso en cero" de deductStock es un resguardo, no el camino
 // esperado, y de qué estantería salió cada cosa no le importa.
 export async function startMontajeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = startMontajeSchema.safeParse({
     montajeId: formData.get("montajeId"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  const denied = await montajeDenied(authz.user, parsed.data.montajeId);
+  if (denied) return { error: denied };
 
   const [montaje] = await db
     .select({ startedAt: montajes.startedAt })
@@ -234,7 +240,7 @@ export async function startMontajeAction(_prev: ActionState, formData: FormData)
     .select({ id: montajeItems.id, sensorId: montajeItems.sensorId })
     .from(montajeItems)
     .where(eq(montajeItems.montajeId, parsed.data.montajeId));
-  if (items.length === 0) return { error: "Añade al menos un sensor antes de iniciar" };
+  if (items.length === 0) return { error: "Añade al menos un dispositivo antes de iniciar" };
 
   const itemIds = items.map((item) => item.id);
   const accessoryLinks = await db
@@ -294,11 +300,13 @@ export async function startMontajeAction(_prev: ActionState, formData: FormData)
 // el instalador empezó a tildar el checklist, desandar el inicio dejaría el stock
 // restaurado pero sensores ya "instalados" sin haber salido nunca de la oficina.
 export async function undoStartMontajeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
+  const denied = await montajeDenied(authz.user, parsed.data.id);
+  if (denied) return { error: denied };
 
   const [montaje] = await db
     .select({ startedAt: montajes.startedAt })
@@ -312,7 +320,7 @@ export async function undoStartMontajeAction(_prev: ActionState, formData: FormD
     .from(montajeItems)
     .where(eq(montajeItems.montajeId, parsed.data.id));
   if (installedCount > 0) {
-    return { error: "No se puede deshacer: ya hay sensores marcados como instalados en Instalación" };
+    return { error: "No se puede deshacer: ya hay dispositivos marcados como instalados en Instalación" };
   }
 
   const warnings: string[] = [];
@@ -340,8 +348,8 @@ export async function undoStartMontajeAction(_prev: ActionState, formData: FormD
 }
 
 export async function deleteMontajeAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorizeAdmin();
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
@@ -402,7 +410,7 @@ function mergeAccessoryLines(lines: AccessoryLine[]): AccessoryLine[] {
 // renombrar a mano después uno por uno.
 const addItemSchema = z.object({
   montajeId: z.string().uuid("Id de montaje inválido"),
-  sensorId: z.string().uuid("Selecciona un sensor"),
+  sensorId: z.string().uuid("Selecciona un dispositivo"),
   locationsText: z
     .string()
     .transform((text) =>
@@ -422,8 +430,8 @@ const addItemSchema = z.object({
 });
 
 export async function addMontajeItemAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = addItemSchema.safeParse({
     montajeId: formData.get("montajeId"),
@@ -433,6 +441,8 @@ export async function addMontajeItemAction(_prev: ActionState, formData: FormDat
     accessories: formData.get("accessoriesJson"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  const denied = await montajeDenied(authz.user, parsed.data.montajeId);
+  if (denied) return { error: denied };
 
   // La foto es opcional: se puede añadir un sensor y sacarle la foto de dónde va más
   // tarde, editando el ítem. Con más de una ubicación el cliente ni siquiera manda una —
@@ -503,22 +513,22 @@ export async function addMontajeItemAction(_prev: ActionState, formData: FormDat
   revalidatePath(`/montajes/${parsed.data.montajeId}`);
   revalidatePath("/montajes");
   return {
-    success: itemIds.length > 1 ? `${itemIds.length} sensores añadidos` : "Sensor añadido",
+    success: itemIds.length > 1 ? `${itemIds.length} dispositivos añadidos` : "Dispositivo añadido",
     warnings: warnings.length ? warnings : undefined,
   };
 }
 
 const updateItemSchema = z.object({
   id: z.string().uuid("Id inválido"),
-  sensorId: z.string().uuid("Selecciona un sensor"),
+  sensorId: z.string().uuid("Selecciona un dispositivo"),
   location: z.string().trim().min(2, "Mínimo 2 caracteres").max(200),
   notes: z.string().trim().max(1000).optional(),
   accessories: accessoriesJsonSchema,
 });
 
 export async function updateMontajeItemAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = updateItemSchema.safeParse({
     id: formData.get("id"),
@@ -528,6 +538,8 @@ export async function updateMontajeItemAction(_prev: ActionState, formData: Form
     accessories: formData.get("accessoriesJson"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  const denied = await montajeItemDenied(authz.user, parsed.data.id);
+  if (denied) return { error: denied };
 
   const [existing] = await db
     .select({
@@ -601,15 +613,17 @@ export async function updateMontajeItemAction(_prev: ActionState, formData: Form
 
   revalidatePath(`/montajes/${existing.montajeId}`);
   revalidatePath("/montajes");
-  return { success: "Sensor actualizado", warnings: warnings.length ? warnings : undefined };
+  return { success: "Dispositivo actualizado", warnings: warnings.length ? warnings : undefined };
 }
 
 export async function deleteMontajeItemAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
+  const denied = await montajeItemDenied(authz.user, parsed.data.id);
+  if (denied) return { error: denied };
 
   const warnings: string[] = [];
   const row = await db.transaction(async (tx) => {
@@ -638,7 +652,7 @@ export async function deleteMontajeItemAction(_prev: ActionState, formData: Form
     revalidatePath("/montajes");
   }
 
-  return { success: "Sensor eliminado del montaje", warnings: warnings.length ? warnings : undefined };
+  return { success: "Dispositivo eliminado del montaje", warnings: warnings.length ? warnings : undefined };
 }
 
 const setInstalledSchema = z.object({
@@ -652,24 +666,28 @@ const setInstalledSchema = z.object({
 // negocio vive en install-core.ts, compartida con la acción pública del enlace del
 // técnico (ver src/app/i/actions.ts) — acá solo se valida la sesión.
 export async function setMontajeItemInstalledAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = setInstalledSchema.safeParse({
     id: formData.get("id"),
     installed: formData.get("installed"),
   });
   if (!parsed.success) return { error: "Datos inválidos" };
+  const denied = await montajeItemDenied(authz.user, parsed.data.id);
+  if (denied) return { error: denied };
 
   return setItemInstalledCore(parsed.data.id, parsed.data.installed === "1");
 }
 
 export async function uploadInstalledPhotoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
+  const denied = await montajeItemDenied(authz.user, parsed.data.id);
+  if (denied) return { error: denied };
 
   const photo = formData.get("photo");
   if (!(photo instanceof File)) return { error: "Selecciona una foto" };
@@ -678,11 +696,13 @@ export async function uploadInstalledPhotoAction(_prev: ActionState, formData: F
 }
 
 export async function removeInstalledPhotoAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("montajes");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
+  const denied = await montajeItemDenied(authz.user, parsed.data.id);
+  if (denied) return { error: denied };
 
   return removeInstalledPhotoCore(parsed.data.id);
 }
@@ -692,8 +712,8 @@ export async function removeInstalledPhotoAction(_prev: ActionState, formData: F
 // técnico ya tiene guardado). Para invalidar uno filtrado o viejo está
 // regenerateInstallLinkAction aparte, que sí siempre pisa el token anterior.
 export async function ensureInstallLinkAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorizeAdmin();
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
@@ -715,8 +735,8 @@ export async function ensureInstallLinkAction(_prev: ActionState, formData: Form
 }
 
 export async function regenerateInstallLinkAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorizeAdmin();
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
@@ -726,4 +746,44 @@ export async function regenerateInstallLinkAction(_prev: ActionState, formData: 
 
   revalidatePath(`/montajes/${parsed.data.id}`);
   return { token };
+}
+
+// Instaladores asignados a un montaje (solo admin). Reemplaza la lista entera: lo que llega
+// es el estado final del selector. Solo usuarios activos con rol "user" — al admin no hace
+// falta asignarlo, ya ve todos los montajes.
+const assigneesSchema = z.object({
+  montajeId: z.string().uuid("Id inválido"),
+  userIds: z.array(z.string().uuid("Id inválido")).max(50),
+});
+
+export async function setMontajeAssigneesAction(input: { montajeId: string; userIds: string[] }): Promise<ActionState> {
+  const authz = await authorizeAdmin();
+  if (!authz.user) return { error: authz.error };
+
+  const parsed = assigneesSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  const { montajeId } = parsed.data;
+  const userIds = [...new Set(parsed.data.userIds)];
+
+  const [montaje] = await db.select({ id: montajes.id }).from(montajes).where(eq(montajes.id, montajeId));
+  if (!montaje) return { error: "El montaje no existe" };
+
+  if (userIds.length > 0) {
+    const valid = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(inArray(users.id, userIds), eq(users.role, "user"), eq(users.active, true)));
+    if (valid.length !== userIds.length) return { error: "Algún usuario ya no existe o está desactivado" };
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.delete(montajeAssignees).where(eq(montajeAssignees.montajeId, montajeId));
+    if (userIds.length > 0) await tx.insert(montajeAssignees).values(userIds.map((userId) => ({ montajeId, userId })));
+  });
+
+  revalidatePath("/montajes");
+  revalidatePath(`/montajes/${montajeId}`);
+  return {
+    success: userIds.length === 0 ? "Montaje sin instaladores asignados" : `Asignado a ${userIds.length} instalador${userIds.length === 1 ? "" : "es"}`,
+  };
 }

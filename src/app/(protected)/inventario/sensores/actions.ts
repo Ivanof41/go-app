@@ -7,7 +7,7 @@ import path from "path";
 import { randomUUID } from "crypto";
 import { and, count, eq, ne } from "drizzle-orm";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { authorize } from "@/lib/authz";
 import { db } from "@/db";
 import { accessories, brands, providers, sensorAccessories, sensors, sensorStock, technologies } from "@/db/schema";
 import { SENSOR_TYPE_VALUES } from "@/lib/inventario/sensor-types";
@@ -57,8 +57,8 @@ export async function createBrandAction(
   _prev: CatalogActionState,
   formData: FormData,
 ): Promise<CatalogActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = nameSchema.safeParse({ name: formData.get("name") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -79,8 +79,8 @@ export async function updateBrandAction(
   _prev: CatalogActionState,
   formData: FormData,
 ): Promise<CatalogActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = updateNameSchema.safeParse({ id: formData.get("id"), name: formData.get("name") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -102,8 +102,8 @@ export async function updateBrandAction(
 }
 
 export async function deleteBrandAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
@@ -132,8 +132,8 @@ export async function createTechnologyAction(
   _prev: CatalogActionState,
   formData: FormData,
 ): Promise<CatalogActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = nameSchema.safeParse({ name: formData.get("name") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -157,8 +157,8 @@ export async function updateTechnologyAction(
   _prev: CatalogActionState,
   formData: FormData,
 ): Promise<CatalogActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = updateNameSchema.safeParse({ id: formData.get("id"), name: formData.get("name") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -180,8 +180,8 @@ export async function updateTechnologyAction(
 }
 
 export async function deleteTechnologyAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
@@ -202,8 +202,8 @@ export async function createProviderAction(
   _prev: CatalogActionState,
   formData: FormData,
 ): Promise<CatalogActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = nameSchema.safeParse({ name: formData.get("name") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -227,8 +227,8 @@ export async function updateProviderAction(
   _prev: CatalogActionState,
   formData: FormData,
 ): Promise<CatalogActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = updateNameSchema.safeParse({ id: formData.get("id"), name: formData.get("name") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
@@ -250,8 +250,8 @@ export async function updateProviderAction(
 }
 
 export async function deleteProviderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
@@ -269,8 +269,8 @@ export async function deleteProviderAction(_prev: ActionState, formData: FormDat
 }
 
 export async function createAccessoryAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = accessorySchema.safeParse({
     name: formData.get("name"),
@@ -296,8 +296,8 @@ export async function createAccessoryAction(_prev: ActionState, formData: FormDa
 const accessoryUpdateSchema = accessorySchema.extend({ id: z.string().uuid("Id inválido") });
 
 export async function updateAccessoryAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = accessoryUpdateSchema.safeParse({
     id: formData.get("id"),
@@ -327,8 +327,8 @@ export async function updateAccessoryAction(_prev: ActionState, formData: FormDa
 }
 
 export async function deleteAccessoryAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
@@ -347,7 +347,7 @@ export async function deleteAccessoryAction(_prev: ActionState, formData: FormDa
 
 const sensorSchema = z.object({
   name: z.string().trim().min(2, "Mínimo 2 caracteres").max(200),
-  type: z.enum(SENSOR_TYPE_VALUES, { message: "Selecciona un tipo de sensor" }),
+  type: z.enum(SENSOR_TYPE_VALUES, { message: "Selecciona un tipo de dispositivo" }),
   brandId: optionalUuid,
   technologyId: optionalUuid,
   providerId: optionalUuid,
@@ -380,8 +380,8 @@ async function removeManualFile(manualPath: string) {
 }
 
 export async function createSensorAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = sensorSchema.safeParse({
     name: formData.get("name"),
@@ -407,8 +407,8 @@ export async function createSensorAction(_prev: ActionState, formData: FormData)
 const sensorUpdateSchema = sensorSchema.extend({ id: z.string().uuid("Id inválido") });
 
 export async function updateSensorAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = sensorUpdateSchema.safeParse({
     id: formData.get("id"),
@@ -479,8 +479,8 @@ function normalizePrice(value: string) {
 // otra fila anterior del archivo se omite en vez de fallar: así resubir el mismo
 // archivo tras añadirle filas no duplica lo ya importado.
 export async function importSensorsAction(_prev: ImportSensorsState, formData: FormData): Promise<ImportSensorsState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Selecciona un archivo Excel" };
@@ -592,8 +592,8 @@ export async function importSensorsAction(_prev: ImportSensorsState, formData: F
 }
 
 export async function deleteSensorAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  const authz = await authorize("dispositivos");
+  if (!authz.user) return { error: authz.error };
 
   const parsed = idSchema.safeParse({ id: formData.get("id") });
   if (!parsed.success) return { error: "Id inválido" };
@@ -615,5 +615,5 @@ export async function deleteSensorAction(_prev: ActionState, formData: FormData)
   if (existing?.manualPath) await removeManualFile(existing.manualPath);
 
   revalidatePath("/inventario/sensores");
-  return { success: "Sensor eliminado" };
+  return { success: "Dispositivo eliminado" };
 }

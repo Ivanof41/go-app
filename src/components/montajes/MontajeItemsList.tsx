@@ -8,8 +8,8 @@ import { deleteMontajeItemAction } from "@/app/(protected)/montajes/actions";
 import { MontajeItemModal } from "@/components/montajes/MontajeItemModal";
 import { groupItemsBySensor } from "@/lib/montajes/group-items";
 
-type SensorOption = { id: string; name: string; type: string };
-type AccessoryOption = { id: string; name: string; type: string };
+type SensorOption = { id: string; name: string; type: string; stock?: number };
+type AccessoryOption = { id: string; name: string; type: string; stock?: number };
 
 export type MontajeItemRow = {
   id: string;
@@ -33,11 +33,13 @@ export function MontajeItemsList({
   items,
   sensorOptions,
   accessoryOptions,
+  canEdit = true,
 }: {
   montajeId: string;
   items: MontajeItemRow[];
   sensorOptions: SensorOption[];
   accessoryOptions: AccessoryOption[];
+  canEdit?: boolean;
 }) {
   const [editTarget, setEditTarget] = useState<MontajeItemRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MontajeItemRow | null>(null);
@@ -75,7 +77,7 @@ export function MontajeItemsList({
               <GroupIcon className="h-4 w-4 shrink-0 text-c24-navy" strokeWidth={1.75} />
               <h3 className="text-sm font-semibold text-c24-navy">{group.sensorName}</h3>
               <span className="ml-auto text-xs text-c24-text-muted">
-                {group.items.length} {group.items.length === 1 ? "sensor" : "sensores"}
+                {group.items.length} {group.items.length === 1 ? "dispositivo" : "dispositivos"}
               </span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -122,6 +124,7 @@ export function MontajeItemsList({
                         </p>
                       )}
                     </div>
+                    {canEdit && (
                     <div className="flex justify-end gap-1 self-end">
                       <button
                         type="button"
@@ -143,6 +146,7 @@ export function MontajeItemsList({
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                       </button>
                     </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -164,7 +168,7 @@ export function MontajeItemsList({
 
       {deleteTarget && (
         <ConfirmDialog
-          title="Eliminar sensor del montaje"
+          title="Eliminar dispositivo del montaje"
           description={`¿Eliminar "${deleteTarget.sensorName}" (${deleteTarget.location})? Esta acción no se puede deshacer.`}
           isPending={isDeleting}
           error={deleteError}

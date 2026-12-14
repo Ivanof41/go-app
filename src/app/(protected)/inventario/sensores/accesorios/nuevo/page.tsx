@@ -1,14 +1,12 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser } from "@/lib/current-user";
+import { requirePage } from "@/lib/authz";
 import { Card } from "@/components/ui/Card";
 import { AccessoryForm } from "@/components/inventario/AccessoryForm";
 import { listBrands } from "@/lib/inventario/queries";
 
 export default async function NuevoAccesorioPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  await requirePage("dispositivos", "edit");
 
   const brands = await listBrands();
 

@@ -54,6 +54,7 @@ export function StockTabs({
   totalSale,
   missingPriceCount,
   initialTab,
+  canEdit,
 }: {
   zones: ShelfZone[];
   sensorOptions: ItemOption[];
@@ -63,6 +64,7 @@ export function StockTabs({
   totalSale: number;
   missingPriceCount: number;
   initialTab: "resumen" | "zonas";
+  canEdit: boolean;
 }) {
   const [tab, setTab] = useState<"resumen" | "zonas">(initialTab);
   const [optimisticZones, addOptimisticMove] = useOptimistic(zones, applyMove);
@@ -139,7 +141,7 @@ export function StockTabs({
                 )}
               </>
             )}
-            <StockTotalsTable rows={stockTotals} zones={zones} />
+            <StockTotalsTable rows={stockTotals} zones={zones} canEdit={canEdit} />
           </>
         ) : zones.length === 0 ? (
           <Card dashed className="flex flex-col items-center gap-1 py-12 text-center">
@@ -161,6 +163,7 @@ export function StockTabs({
                   modules={group.modules}
                   onOpenHueco={(zone, row) => setOpenHueco({ zoneId: zone.id, row })}
                   onMoveItem={handleMoveItem}
+                  readOnly={!canEdit}
                 />
               ))}
             </div>
@@ -168,7 +171,7 @@ export function StockTabs({
         )}
       </div>
 
-      {openHueco && huecoZone && (
+      {canEdit && openHueco && huecoZone && (
         <BaldaModal
           key={`${openHueco.zoneId}-${openHueco.row}`}
           zone={huecoZone}

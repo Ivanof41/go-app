@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getCurrentUser } from "@/lib/current-user";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -20,8 +20,9 @@ export async function updateProfileAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  // getCurrentUser y no auth(): así un usuario desactivado tampoco puede tocar su perfil.
+  const me = await getCurrentUser();
+  if (!me) return { error: "Sesión expirada" };
 
   const parsed = profileSchema.safeParse({
     name: formData.get("name"),
@@ -33,12 +34,12 @@ export async function updateProfileAction(
     .select({ id: users.id })
     .from(users)
     .where(eq(users.email, parsed.data.email));
-  if (existing && existing.id !== session.user.id) return { error: "Ese email ya está en uso" };
+  if (existing && existing.id !== me.id) return { error: "Ese email ya está en uso" };
 
   await db
     .update(users)
     .set({ name: parsed.data.name, email: parsed.data.email, updatedAt: new Date() })
-    .where(eq(users.id, session.user.id));
+    .where(eq(users.id, me.id));
 
   revalidatePath("/", "layout");
   return { success: "Perfil actualizado" };
@@ -59,8 +60,9 @@ export async function changePasswordAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  // getCurrentUser y no auth(): así un usuario desactivado tampoco puede tocar su perfil.
+  const me = await getCurrentUser();
+  if (!me) return { error: "Sesión expirada" };
 
   const parsed = passwordSchema.safeParse({
     currentPassword: formData.get("currentPassword"),
@@ -69,7 +71,7 @@ export async function changePasswordAction(
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
 
-  const [user] = await db.select().from(users).where(eq(users.id, session.user.id));
+  const [user] = await db.select().from(users).where(eq(users.id, me.id));
   if (!user) return { error: "Usuario no encontrado" };
 
   const valid = await verifyPassword(parsed.data.currentPassword, user.passwordHash);
@@ -79,7 +81,7 @@ export async function changePasswordAction(
   await db
     .update(users)
     .set({ passwordHash, updatedAt: new Date() })
-    .where(eq(users.id, session.user.id));
+    .where(eq(users.id, me.id));
 
   return { success: "Contraseña actualizada" };
 }
@@ -90,8 +92,9 @@ export async function updateAvatarAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await auth();
-  if (!session?.user?.id) return { error: "Sesión expirada" };
+  // getCurrentUser y no auth(): así un usuario desactivado tampoco puede tocar su perfil.
+  const me = await getCurrentUser();
+  if (!me) return { error: "Sesión expirada" };
 
   const parsed = avatarSchema.safeParse({ avatar: formData.get("avatar") });
   if (!parsed.success) return { error: "No se pudo procesar la imagen" };
@@ -99,7 +102,7 @@ export async function updateAvatarAction(
   await db
     .update(users)
     .set({ avatar: parsed.data.avatar, updatedAt: new Date() })
-    .where(eq(users.id, session.user.id));
+    .where(eq(users.id, me.id));
 
   revalidatePath("/", "layout");
   return { success: "Foto actualizada" };

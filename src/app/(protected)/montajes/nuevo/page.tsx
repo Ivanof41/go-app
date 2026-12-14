@@ -1,13 +1,11 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser } from "@/lib/current-user";
+import { requireAdminPage } from "@/lib/authz";
 import { Card } from "@/components/ui/Card";
 import { MontajeForm } from "@/components/montajes/MontajeForm";
 
 export default async function NuevoMontajePage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  await requireAdminPage();
 
   return (
     <div className="px-6 py-10">

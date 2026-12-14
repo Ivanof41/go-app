@@ -1,30 +1,55 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, Boxes, Euro, PackageCheck, Truck, type LucideIcon } from "lucide-react";
-import { getCurrentUser } from "@/lib/current-user";
+import { requirePage } from "@/lib/authz";
 import { getDashboardStats } from "@/lib/dashboard/queries";
 import { Card } from "@/components/ui/Card";
 import { formatEuro } from "@/lib/inventario/format";
 import { MontajesMapCard } from "@/components/dashboard/MontajesMapCard";
 
 export default async function DashboardPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  const user = await requirePage("dashboard");
+  const stats = await getDashboardStats(user);
 
-  const stats = await getDashboardStats();
-
-  const STAT_CARDS: { href: string; label: string; value: string; icon: LucideIcon }[] = [
-    { href: "/montajes", label: "Montajes en curso", value: String(stats.montajesEnCurso), icon: Truck },
-    { href: "/montajes", label: "Montajes preparados", value: String(stats.montajesPreparados), icon: PackageCheck },
-    { href: "/inventario/zonas", label: "Valor total en stock", value: formatEuro(stats.stockValue), icon: Euro },
-    { href: "/inventario/zonas", label: "Unidades en stock", value: stats.stockUnits.toLocaleString("es-ES"), icon: Boxes },
-    {
-      href: "/inventario/sensores",
-      label: "Sin precio cargado",
-      value: String(stats.missingPriceCount),
-      icon: AlertTriangle,
-    },
-  ];
+  // Solo las tarjetas de las secciones a las que tiene acceso (null = sin acceso).
+  const STAT_CARDS = (
+    [
+      stats.montajesEnCurso !== null && {
+        href: "/montajes",
+        label: "Montajes en curso",
+        value: String(stats.montajesEnCurso),
+        icon: Truck,
+      },
+      stats.montajesPreparados !== null && {
+        href: "/montajes",
+        label: "Montajes preparados",
+        value: String(stats.montajesPreparados),
+        icon: PackageCheck,
+      },
+      stats.stockValue !== null && {
+        href: "/inventario/zonas",
+        label: "Valor total en stock",
+        value: formatEuro(stats.stockValue),
+        icon: Euro,
+      },
+      stats.stockUnits !== null && {
+        href: "/inventario/zonas",
+        label: "Unidades en stock",
+        value: stats.stockUnits.toLocaleString("es-ES"),
+        icon: Boxes,
+      },
+      stats.missingPriceCount !== null && {
+        href: "/inventario/sensores",
+        label: "Sin precio cargado",
+        value: String(stats.missingPriceCount),
+        icon: AlertTriangle,
+      },
+    ] as const
+  ).filter((card): card is Exclude<typeof card, false> => !!card) as {
+    href: string;
+    label: string;
+    value: string;
+    icon: LucideIcon;
+  }[];
 
   return (
     <div className="px-6 py-10">
@@ -63,13 +88,15 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {STAT_CARDS.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
-        ))}
-      </div>
+      {STAT_CARDS.length > 0 && (
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {STAT_CARDS.map((stat) => (
+            <StatCard key={stat.label} {...stat} />
+          ))}
+        </div>
+      )}
 
-      <MontajesMapCard montajes={stats.mapMontajes} />
+      {stats.mapMontajes && <MontajesMapCard montajes={stats.mapMontajes} />}
     </div>
   );
 }

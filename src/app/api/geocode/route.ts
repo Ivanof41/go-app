@@ -1,4 +1,4 @@
-import { auth } from "@/auth";
+import { authorize } from "@/lib/authz";
 
 type NominatimResult = { display_name: string; lat: string; lon: string };
 
@@ -11,8 +11,8 @@ const NOMINATIM_HEADERS = {
 };
 
 export async function GET(request: Request) {
-  const session = await auth();
-  if (!session?.user?.id) return Response.json({ error: "No autorizado" }, { status: 401 });
+  const authz = await authorize("montajes", "edit");
+  if (!authz.user) return Response.json({ error: "No autorizado" }, { status: 401 });
 
   const params = new URL(request.url).searchParams;
   const lat = params.get("lat");

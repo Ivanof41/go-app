@@ -1,6 +1,6 @@
 "use client";
 
-import { createElement, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, createElement, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Plus } from "lucide-react";
 import {
@@ -75,6 +75,10 @@ export function ShelfLegend({ zones }: { zones: ShelfZone[] }) {
   );
 }
 
+// Solo consulta (permiso "Ver" en Stock): sin arrastrar cajas, sin abrir la balda para
+// editarla y sin renombrar. Contexto en vez de prop para no pasarlo por cada nivel.
+const ShelfReadOnly = createContext(false);
+
 // Dibujo de un mueble: los módulos van uno al lado del otro en una grilla compartida para
 // que las baldas de todos queden a la misma altura aunque un hueco tenga más cajas que
 // otro (la fila entera crece). Arriba va la parte de arriba (si algún módulo la tiene),
@@ -84,17 +88,20 @@ export function Shelving({
   modules,
   onOpenHueco,
   onMoveItem,
+  readOnly = false,
 }: {
   title: string | null;
   modules: ShelfZone[];
   onOpenHueco: (zone: ShelfZone, row: number) => void;
   onMoveItem: (stockId: string, zoneId: string, row: number, slot: string) => void;
+  readOnly?: boolean;
 }) {
   const anyTop = modules.some((m) => m.hasTop);
   const maxRows = Math.max(...modules.map((m) => m.rows));
   const levels = [...(anyTop ? [TOP_ROW] : []), ...Array.from({ length: maxRows }, (_, i) => i)];
 
   return (
+    <ShelfReadOnly value={readOnly}>
     <section className="w-fit max-w-full">
       {/* Siempre se reserva la línea del título (vacía si el mueble no tiene nombre) para
           que todos los muebles de la fila empiecen a la misma altura. */}
@@ -144,6 +151,7 @@ export function Shelving({
         </div>
       </div>
     </section>
+    </ShelfReadOnly>
   );
 }
 
@@ -262,6 +270,7 @@ function Hueco({
   onOpen: () => void;
   onDropItem: (stockId: string, slot: string) => void;
 }) {
+  const readOnly = useContext(ShelfReadOnly);
   const isTop = row === TOP_ROW;
   const slots = slotsFor(zone.shelfSlots, row);
   const divided = slots.length > 1;
@@ -270,29 +279,34 @@ function Hueco({
   return (
     <div className="flex flex-col">
       <div
-        role="button"
-        tabIndex={0}
-        onClick={onOpen}
-        onKeyDown={(e) => {
-          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-            e.preventDefault();
-            onOpen();
-          }
-        }}
-        title="Abrir la balda"
+        {...(!readOnly && {
+          role: "button",
+          tabIndex: 0,
+          onClick: onOpen,
+          onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              onOpen();
+            }
+          },
+          title: "Abrir la balda",
+        })}
         className={clsx(
-          "group relative flex cursor-pointer flex-col gap-1.5 px-2.5 pt-1.5 pb-1.5 outline-none transition hover:bg-white/50 focus-visible:bg-white/50",
+          "group relative flex flex-col gap-1.5 px-2.5 pt-1.5 pb-1.5 outline-none transition",
+          !readOnly && "cursor-pointer hover:bg-white/50 focus-visible:bg-white/50",
           // Los laterales del mueble: la parte de arriba queda por encima de ellos.
           !isTop && "border-x-[6px] border-white shadow-[0_0_0_1px_rgba(0,60,91,0.08)]",
         )}
       >
         <div className="flex items-center justify-between gap-2">
           <HuecoLabel zone={zone} row={row} />
-          <Plus
-            className="h-3.5 w-3.5 shrink-0 text-c24-text-muted opacity-0 transition group-hover:opacity-100"
-            strokeWidth={2}
-            aria-hidden
-          />
+          {!readOnly && (
+            <Plus
+              className="h-3.5 w-3.5 shrink-0 text-c24-text-muted opacity-0 transition group-hover:opacity-100"
+              strokeWidth={2}
+              aria-hidden
+            />
+          )}
         </div>
         <div className="flex gap-1" style={{ height: BOX_AREA_HEIGHT }}>
           {slots.map((slot, i) => (
@@ -330,13 +344,14 @@ function SlotArea({
   items: ShelfItem[];
   onDropItem: (stockId: string) => void;
 }) {
+  const readOnly = useContext(ShelfReadOnly);
   const [dropTarget, setDropTarget] = useState(false);
   const labelHeight = showLabel ? 13 : 0;
 
   return (
     <div
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        if (readOnly || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         if (!dropTarget) setDropTarget(true);
@@ -348,7 +363,7 @@ function SlotArea({
       onDrop={(e) => {
         setDropTarget(false);
         const stockId = e.dataTransfer.getData(DRAG_TYPE);
-        if (!stockId) return;
+        if (readOnly || !stockId) return;
         e.preventDefault();
         onDropItem(stockId);
       }}
@@ -368,7 +383,7 @@ function SlotArea({
         <BoxGrid items={items} height={BOX_AREA_HEIGHT - labelHeight} />
       ) : (
         <div className="flex flex-1 items-end">
-          {!divided && (
+          {!divided && !readOnly && (
             <span className="pb-1 text-xs text-c24-text-muted/60 opacity-0 transition group-hover:opacity-100">
               Vacío · clic para añadir
             </span>
@@ -385,6 +400,7 @@ function HuecoLabel({ zone, row }: { zone: ShelfZone; row: number }) {
   const [value, setValue] = useState(label);
   const [, startTransition] = useTransition();
   const display = huecoLabel(zone, row);
+  const readOnly = useContext(ShelfReadOnly);
 
   function handleSave() {
     setEditing(false);
@@ -422,8 +438,8 @@ function HuecoLabel({ zone, row }: { zone: ShelfZone; row: number }) {
     );
   }
 
-  if (row === TOP_ROW) {
-    return <span className="text-[11px] font-semibold tracking-wide text-c24-text-muted uppercase">{display}</span>;
+  if (row === TOP_ROW || readOnly) {
+    return <span className="truncate text-[11px] font-semibold tracking-wide text-c24-text-muted uppercase">{display}</span>;
   }
 
   return (
@@ -486,6 +502,7 @@ export function ItemBox({
   const [dragging, setDragging] = useState(false);
   const [tooltipPos, setTooltipPos] = useState<{ top: number; left: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const readOnly = useContext(ShelfReadOnly);
   const family = getSensorTypeFamily(item.itemType);
   const subtitle = item.technology ?? (item.kind === "accessory" ? "Accesorio" : null);
 
@@ -505,10 +522,11 @@ export function ItemBox({
           arrastrar botones. El clic sube hasta el hueco y abre su modal. */}
       <div
         ref={ref}
-        draggable
+        draggable={!readOnly}
         onMouseEnter={handleEnter}
         onMouseLeave={() => setHovered(false)}
         onDragStart={(e) => {
+          if (readOnly) return;
           e.dataTransfer.setData(DRAG_TYPE, item.id);
           e.dataTransfer.effectAllowed = "move";
           setHovered(false);
@@ -516,7 +534,8 @@ export function ItemBox({
         }}
         onDragEnd={() => setDragging(false)}
         className={clsx(
-          "relative flex h-full w-full min-w-0 cursor-grab rounded-md border shadow-[0_1px_0_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing",
+          "relative flex h-full w-full min-w-0 rounded-md border shadow-[0_1px_0_rgba(0,0,0,0.08)] transition",
+          !readOnly && "cursor-grab hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing",
           size === "full" && "flex-col gap-1 px-2 pt-1.5 pb-1",
           size === "compact" && "flex-col justify-center gap-0.5 px-2",
           size === "mini" && "items-center gap-1 rounded pr-1 pl-1.5",

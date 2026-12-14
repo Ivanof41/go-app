@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 import {
   Gauge,
   ChevronDown,
+  Users,
   ChevronLeft,
   CircuitBoard,
   RadioTower,
@@ -16,28 +17,42 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { clsx } from "@/lib/clsx";
+import { can, isAdmin, type PermissionSubject, type Section } from "@/lib/permissions";
 
 const STORAGE_KEY = "go:sidebar-collapsed";
 const GROUPS_STORAGE_KEY = "go:sidebar-groups";
 
-type NavLeaf = { type: "link"; href: string; label: string; icon: LucideIcon };
+// section: qué permiso hace falta para ver el enlace; "admin" = solo administradores.
+type NavLeaf = { type: "link"; href: string; label: string; icon: LucideIcon; section: Section | "admin" };
 type NavGroup = { type: "group"; id: string; label: string; icon: LucideIcon; items: NavLeaf[] };
 type NavEntry = NavLeaf | NavGroup;
 
 const NAV_ITEMS: NavEntry[] = [
-  { type: "link", href: "/dashboard", label: "Dashboard", icon: Gauge },
+  { type: "link", href: "/dashboard", label: "Dashboard", icon: Gauge, section: "dashboard" },
   {
     type: "group",
     id: "inventario",
     label: "Inventario",
     icon: CircuitBoard,
     items: [
-      { type: "link", href: "/inventario/sensores", label: "Sensores", icon: RadioTower },
-      { type: "link", href: "/inventario/zonas", label: "Stock", icon: Warehouse },
+      { type: "link", href: "/inventario/sensores", label: "Dispositivos", icon: RadioTower, section: "dispositivos" },
+      { type: "link", href: "/inventario/zonas", label: "Stock", icon: Warehouse, section: "stock" },
     ],
   },
-  { type: "link", href: "/montajes", label: "Montajes", icon: Wrench },
+  { type: "link", href: "/montajes", label: "Montajes", icon: Wrench, section: "montajes" },
+  { type: "link", href: "/usuarios", label: "Usuarios", icon: Users, section: "admin" },
 ];
+
+// Quita los enlaces sin permiso y los grupos que se quedan vacíos. Solo es comodidad: las
+// páginas comprueban el permiso por su cuenta (lib/authz.ts).
+function visibleNav(user: PermissionSubject): NavEntry[] {
+  const allowed = (leaf: NavLeaf) => (leaf.section === "admin" ? isAdmin(user) : can(user, leaf.section));
+  return NAV_ITEMS.flatMap((entry): NavEntry[] => {
+    if (entry.type === "link") return allowed(entry) ? [entry] : [];
+    const items = entry.items.filter(allowed);
+    return items.length > 0 ? [{ ...entry, items }] : [];
+  });
+}
 
 function isChildActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -78,12 +93,13 @@ function useExpandedGroups(groups: NavGroup[], pathname: string) {
   return { expanded, toggle };
 }
 
-export function Sidebar() {
+export function Sidebar({ user }: { user: PermissionSubject }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
 
-  const groups = NAV_ITEMS.filter((e): e is NavGroup => e.type === "group");
+  const navItems = visibleNav(user);
+  const groups = navItems.filter((e): e is NavGroup => e.type === "group");
   const { expanded, toggle } = useExpandedGroups(groups, pathname);
 
   useEffect(() => {
@@ -119,7 +135,7 @@ export function Sidebar() {
       </button>
 
       <nav className="flex flex-1 flex-col gap-1 px-2.5 py-4">
-        {NAV_ITEMS.map((entry) =>
+        {navItems.map((entry) =>
           entry.type === "link" ? (
             <SidebarNavItem
               key={entry.href}

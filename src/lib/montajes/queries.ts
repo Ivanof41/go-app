@@ -1,9 +1,41 @@
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { accessories, montajeItemAccessories, montajeItems, montajes, sensors } from "@/db/schema";
+import { accessories, montajeAssignees, montajeItemAccessories, montajeItems, montajes, sensors, users } from "@/db/schema";
 import { statusFor } from "@/lib/montajes/status";
 
-export async function listMontajes() {
+// Alcance de las listas de montajes: undefined = todos (admin); { userId } = solo los
+// asignados a ese usuario (instalador). Ver lib/authz.ts.
+export type MontajeScope = { userId: string } | undefined;
+
+function scopeFilter(scope: MontajeScope) {
+  if (!scope) return undefined;
+  return inArray(
+    montajes.id,
+    db.select({ id: montajeAssignees.montajeId }).from(montajeAssignees).where(eq(montajeAssignees.userId, scope.userId)),
+  );
+}
+
+export type Assignee = { id: string; name: string; avatar: string | null };
+
+// Instaladores asignados, agrupados por montaje.
+export async function getAssigneesByMontaje(montajeIds: string[]): Promise<Map<string, Assignee[]>> {
+  const map = new Map<string, Assignee[]>();
+  if (montajeIds.length === 0) return map;
+  const rows = await db
+    .select({ montajeId: montajeAssignees.montajeId, id: users.id, name: users.name, avatar: users.avatar })
+    .from(montajeAssignees)
+    .innerJoin(users, eq(users.id, montajeAssignees.userId))
+    .where(inArray(montajeAssignees.montajeId, montajeIds))
+    .orderBy(asc(users.name));
+  for (const { montajeId, ...assignee } of rows) {
+    const list = map.get(montajeId) ?? [];
+    list.push(assignee);
+    map.set(montajeId, list);
+  }
+  return map;
+}
+
+export async function listMontajes(scope?: MontajeScope) {
   const summary = await db
     .select({
       id: montajes.id,
@@ -21,6 +53,7 @@ export async function listMontajes() {
     })
     .from(montajes)
     .leftJoin(montajeItems, eq(montajeItems.montajeId, montajes.id))
+    .where(scopeFilter(scope))
     .groupBy(montajes.id)
     .orderBy(desc(montajes.createdAt));
 
@@ -59,15 +92,17 @@ export async function listMontajes() {
     totalsByMontaje.set(row.montajeId, totals);
   }
 
+  const assignees = await getAssigneesByMontaje(summary.map((m) => m.id));
+
   return summary.map((m) => {
     const totals = totalsByMontaje.get(m.id) ?? { cost: 0, sale: 0 };
-    return { ...m, totalCost: totals.cost, totalSale: totals.sale };
+    return { ...m, totalCost: totals.cost, totalSale: totals.sale, assignees: assignees.get(m.id) ?? [] };
   });
 }
 
 // Para la tarjeta del dashboard — mismo groupBy que listMontajes() pero sin los dos
 // queries de precios (no hacen falta solo para contar por estado), así queda liviana.
-export async function getMontajeStatusCounts() {
+export async function getMontajeStatusCounts(scope?: MontajeScope) {
   const summary = await db
     .select({
       startedAt: montajes.startedAt,
@@ -76,6 +111,7 @@ export async function getMontajeStatusCounts() {
     })
     .from(montajes)
     .leftJoin(montajeItems, eq(montajeItems.montajeId, montajes.id))
+    .where(scopeFilter(scope))
     .groupBy(montajes.id);
 
   let enCurso = 0;
@@ -91,7 +127,7 @@ export async function getMontajeStatusCounts() {
 // Para el mapa del dashboard — mismo groupBy liviano que getMontajeStatusCounts(), pero
 // además trae lat/lng y descarta los montajes que todavía no tienen ubicación cargada
 // (no tiene sentido intentar pintar un pin sin coordenadas).
-export async function listMontajesForMap() {
+export async function listMontajesForMap(scope?: MontajeScope) {
   const summary = await db
     .select({
       id: montajes.id,
@@ -105,6 +141,7 @@ export async function listMontajesForMap() {
     })
     .from(montajes)
     .leftJoin(montajeItems, eq(montajeItems.montajeId, montajes.id))
+    .where(scopeFilter(scope))
     .groupBy(montajes.id);
 
   // numeric(9,6) vuelve como string del driver — Number() explícito, mismo criterio que

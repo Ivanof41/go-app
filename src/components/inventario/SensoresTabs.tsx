@@ -19,10 +19,12 @@ export function SensoresTabs({
   sensors,
   accessories,
   initialTab,
+  canEdit,
 }: {
   sensors: SensorRow[];
   accessories: AccessoryRow[];
   initialTab: "sensores" | "accesorios";
+  canEdit: boolean;
 }) {
   const [tab, setTab] = useState<"sensores" | "accesorios">(initialTab);
   const [importOpen, setImportOpen] = useState(false);
@@ -39,7 +41,7 @@ export function SensoresTabs({
               tab === "sensores" ? "bg-c24-navy text-white" : "text-c24-text-muted hover:text-c24-navy",
             )}
           >
-            Sensores ({sensors.length})
+            Dispositivos ({sensors.length})
           </button>
           <button
             type="button"
@@ -53,6 +55,7 @@ export function SensoresTabs({
           </button>
         </div>
 
+        {canEdit && (
         <div className="flex gap-2">
           <button
             type="button"
@@ -71,16 +74,21 @@ export function SensoresTabs({
             href="/inventario/sensores/nuevo"
             className="flex items-center rounded-md bg-c24-navy px-4 py-2.5 text-sm font-medium text-white transition hover:bg-c24-teal-dark"
           >
-            <Plus className="mr-1.5 h-4 w-4" strokeWidth={1.75} /> Nuevo sensor
+            <Plus className="mr-1.5 h-4 w-4" strokeWidth={1.75} /> Nuevo dispositivo
           </Link>
         </div>
+        )}
       </div>
 
       <div className="mt-4">
-        {tab === "sensores" ? <SensorsTable sensors={sensors} /> : <AccessoriesTable accessories={accessories} />}
+        {tab === "sensores" ? (
+          <SensorsTable sensors={sensors} canEdit={canEdit} />
+        ) : (
+          <AccessoriesTable accessories={accessories} canEdit={canEdit} />
+        )}
       </div>
 
-      {importOpen && <ImportSensorsModal onClose={() => setImportOpen(false)} />}
+      {canEdit && importOpen && <ImportSensorsModal onClose={() => setImportOpen(false)} />}
     </div>
   );
 }

@@ -105,3 +105,15 @@ La línea bajo el logo "Go!" vive en el contenedor del logo (`h-16`, la misma al
 7. Confirmar que `/montajes` carga como placeholder y aparece en el Sidebar como ítem plano.
 8. Confirmar que el Topbar no muestra ningún nombre de página en ninguna ruta, y que la luz de la esquina superior izquierda se ve continua entre Sidebar y Topbar.
 9. Click en una celda vacía con al menos un sensor y un accesorio cargados → confirmar que aparece el selector "Tipo" y que cambiar entre Sensor/Accesorio cambia la lista de opciones. Agregar un accesorio a una celda, confirmar que aparece con su ícono y cantidad igual que un sensor, y que el costo/venta de la zona lo suma. Poner un sensor en otra celda de la misma zona y confirmar que ambos tipos conviven en la misma rejilla sin pisarse. Editar la celda del accesorio (delta y absoluto) y "Quitar de esta posición". Si solo hay sensores o solo accesorios cargados, confirmar que el selector "Tipo" no aparece (usa el único disponible directamente).
+
+## Cambio 13/12/2026: "Sensores" pasa a "Dispositivos" (José Mª, hecho con Claude Code en el servidor)
+
+- Menú lateral, título de la página, pestaña, botones (Nuevo/Editar/Eliminar dispositivo), buscador, formulario ("Tipo de dispositivo"), importación desde Excel y mensajes de error.
+- **Sin cambiar**: la ruta `/inventario/sensores`, el nombre de la hoja «Sensores» de la plantilla Excel (`SHEET_NAME` en `sensor-import.ts`; cambiarla rompería las plantillas ya descargadas), el nombre del archivo `plantilla-sensores.xlsx`, tablas, columnas y nombres de código.
+- Copia previa de los archivos en el servidor: `/root/go-app-dispositivos-inventario-bak-20261213.tgz`.
+
+## Cambio de datos 13/12/2026: transformadores de intensidad X/5A pasan a Accesorios
+
+- Los 6 transformadores de corriente /5A (ESCT-T24 100A, 150A, 200A; ESCT-T36 250A, 500A; 100A/5A de núcleo partido) estaban dados de alta como sensor. Son accesorios del contador (se añaden a un SDM630MCT u otro contador en el montaje). Se movieron con SQL en una transacción: alta en `accessories` (nombre, tipo `electricidad`, marca, precios), su stock de `sensor_stock` pasa a `accessory_id` (30 uds en 5 filas, misma zona y casilla) y se borran de `sensors`. Ninguno estaba en un montaje ni tenía movimientos.
+- Datos que la ficha de accesorio no guarda y se perdieron: tecnología (ponía "Lorawan", incorrecto para un transformador), proveedor (Amazon) y la nota del de núcleo partido: «Agrupa Eastron ESCT-T24 y ECSiNG 16 mm (Amazon). Precio: el más alto pagado. Origen: Amazon 404-7592289-4927547, 12/03/2026».
+- Copia completa previa de la base: `/root/go_db-antes-transformadores-20261213.dump` (pg_dump -Fc).

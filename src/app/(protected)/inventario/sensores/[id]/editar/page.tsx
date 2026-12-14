@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser } from "@/lib/current-user";
+import { requirePage } from "@/lib/authz";
 import { Card } from "@/components/ui/Card";
 import { SensorForm } from "@/components/inventario/SensorForm";
 import { getSensorById, listBrands, listProviders, listTechnologies } from "@/lib/inventario/queries";
 
 export default async function EditarSensorPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  await requirePage("dispositivos", "edit");
 
   const { id } = await params;
   const sensor = await getSensorById(id);
@@ -32,7 +31,7 @@ export default async function EditarSensorPage({ params }: { params: Promise<{ i
       <Card className="mt-4" light>
         <SensorForm
           sensor={sensor}
-          title="Editar sensor"
+          title="Editar dispositivo"
           brands={brands}
           technologies={technologies}
           providers={providers}
