@@ -13,16 +13,16 @@ export function ImportSensorsModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal onClose={onClose} size="lg">
-      <h3 className="text-base font-semibold text-c24-navy">Importar sensores desde Excel</h3>
+      <h3 className="text-base font-semibold text-c24-navy">Importar dispositivos desde Excel</h3>
 
       {!done && (
         // React resetea el form tras la action (el input de archivo queda vacío), así
         // que el botón tiene que volver a deshabilitarse hasta que se elija otro archivo.
         <form action={formAction} onSubmit={() => setHasFile(false)}>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-c24-text-muted">
-            <li>Descarga la plantilla y rellena una fila por sensor.</li>
+            <li>Descarga la plantilla y rellena una fila por dispositivo.</li>
             <li>Solo Nombre y Tipo son obligatorios.</li>
-            <li>Sube el archivo. Los sensores con un nombre que ya existe se omiten.</li>
+            <li>Sube el archivo. Los dispositivos con un nombre que ya existe se omiten.</li>
           </ol>
 
           <a
@@ -76,8 +76,8 @@ export function ImportSensorsModal({ onClose }: { onClose: () => void }) {
         <div>
           <p className="mt-3 rounded-md bg-c24-teal-light px-3 py-2 text-sm text-c24-navy">
             {state.created === 0
-              ? "No se importó ningún sensor nuevo."
-              : `${state.created} sensor(es) importado(s) correctamente.`}
+              ? "No se importó ningún dispositivo nuevo."
+              : `${state.created} dispositivo(s) importado(s) correctamente.`}
             {!!state.newCatalogEntries && ` Se crearon ${state.newCatalogEntries} marca(s)/tecnología(s)/proveedor(es) nuevos.`}
           </p>
           {state.skipped && state.skipped.length > 0 && (

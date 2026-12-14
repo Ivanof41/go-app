@@ -11,8 +11,13 @@ import { getSensorTypeIcon } from "@/lib/inventario/sensor-types";
 import { compressPhoto } from "@/lib/montajes/photo";
 import { addMontajeItemAction, updateMontajeItemAction } from "@/app/(protected)/montajes/actions";
 
-type SensorOption = { id: string; name: string; type: string };
-type AccessoryOption = { id: string; name: string; type: string };
+type SensorOption = { id: string; name: string; type: string; stock?: number };
+type AccessoryOption = { id: string; name: string; type: string; stock?: number };
+// "(N)" = unidades en stock sumando todas las zonas (13/12/2026).
+function withStock(o: { name: string; stock?: number }) {
+  return o.stock === undefined ? o.name : `${o.name} (${o.stock})`;
+}
+
 type AccessoryLine = { accessoryId: string; quantity: number };
 
 export type MontajeItemFormValues = {
@@ -62,7 +67,7 @@ export function MontajeItemModal({
 
   const iconOptions = sensorOptions.map((o) => ({
     value: o.id,
-    label: o.name,
+    label: withStock(o),
     icon: getSensorTypeIcon(o.type),
   }));
   // Opción "ninguno" primero, para que el desplegable no arranque mostrando ya elegido
@@ -72,7 +77,7 @@ export function MontajeItemModal({
     { value: "", label: "Selecciona un accesorio", icon: Ban },
     ...accessoryOptions.map((o) => ({
       value: o.id,
-      label: o.name,
+      label: withStock(o),
       icon: getSensorTypeIcon(o.type),
     })),
   ];
@@ -168,9 +173,9 @@ export function MontajeItemModal({
   if (sensorOptions.length === 0) {
     return (
       <Modal onClose={onClose}>
-        <h3 className="text-base font-semibold text-c24-navy">Añadir sensor</h3>
+        <h3 className="text-base font-semibold text-c24-navy">Añadir dispositivo</h3>
         <p className="mt-3 text-sm text-c24-text-muted">
-          Todavía no hay sensores registrados. Crea uno primero en Inventario → Sensores.
+          Todavía no hay dispositivos registrados. Crea uno primero en Inventario → Dispositivos.
         </p>
         <div className="mt-4 flex justify-end">
           <Button type="button" variant="ghost" fullWidth={false} onClick={onClose}>
@@ -183,14 +188,14 @@ export function MontajeItemModal({
 
   return (
     <Modal onClose={onClose} size="xl">
-      <h3 className="text-base font-semibold text-c24-navy">{item ? "Editar sensor" : "Añadir sensor"}</h3>
+      <h3 className="text-base font-semibold text-c24-navy">{item ? "Editar dispositivo" : "Añadir dispositivo"}</h3>
 
       <div className="mt-4 flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="item-sensor" className="text-sm font-medium text-c24-navy">
-            Sensor
+            Dispositivo
           </label>
-          <IconSelect id="item-sensor" options={iconOptions} value={sensorId} onChange={setSensorId} />
+          <IconSelect id="item-sensor" options={iconOptions} value={sensorId} onChange={setSensorId} searchable />
         </div>
 
         {item ? (
@@ -236,7 +241,7 @@ export function MontajeItemModal({
                   className="w-24"
                 />
                 <p className="text-xs text-c24-text-muted">
-                  Se van a crear {pendingQuantityNumber} sensores sin ubicación todavía — entra a cada uno desde la
+                  Se van a crear {pendingQuantityNumber} dispositivos sin ubicación todavía — entra a cada uno desde la
                   lista para ponerle la suya cuando lo instales.
                 </p>
               </>
@@ -255,7 +260,7 @@ export function MontajeItemModal({
                     útiles ("Daikin 1 - Impulsión") en vez de "Sala máquinas (1/11)". */}
                 <p className="text-xs text-c24-text-muted">
                   {locationLines.length > 1
-                    ? `Se van a crear ${locationLines.length} sensores, uno por línea. La foto de cada uno se agrega después, editándolo desde la lista.`
+                    ? `Se van a crear ${locationLines.length} dispositivos, uno por línea. La foto de cada uno se agrega después, editándolo desde la lista.`
                     : "Escribe una línea por punto a instalar (ej. una por cada máquina/control)."}
                 </p>
               </>
@@ -311,6 +316,7 @@ export function MontajeItemModal({
                   options={accessoryIconOptions}
                   value={newAccessoryId}
                   onChange={setNewAccessoryId}
+                  searchable
                 />
               </div>
               <div className="w-20 shrink-0">

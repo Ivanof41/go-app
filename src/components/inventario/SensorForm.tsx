@@ -77,7 +77,7 @@ export function SensorForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-c24-navy">Tipo de sensor</span>
+        <span className="text-sm font-medium text-c24-navy">Tipo de dispositivo</span>
         <IconSelect options={SENSOR_TYPES} value={type} onChange={setType} iconOnly />
       </div>
 
@@ -200,7 +200,7 @@ export function SensorForm({
       )}
 
       <Button type="submit" disabled={isPending}>
-        {isPending ? "Guardando…" : sensor ? "Guardar cambios" : "Crear sensor"}
+        {isPending ? "Guardando…" : sensor ? "Guardar cambios" : "Crear dispositivo"}
       </Button>
     </form>
   );

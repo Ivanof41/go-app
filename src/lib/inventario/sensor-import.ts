@@ -129,15 +129,15 @@ export async function buildSensorTemplate(catalogs: {
   instructions.addRow(["Cómo usar esta plantilla"]).font = { bold: true, size: 14 };
   instructions.addRow([]);
   [
-    "1. Rellena una fila por sensor en la hoja «Sensores» (desde la fila 2).",
+    "1. Rellena una fila por dispositivo en la hoja «Sensores» (desde la fila 2).",
     "2. Solo Nombre y Tipo son obligatorios; el resto se puede completar después en la app.",
     "3. Tipo: elígelo del desplegable. Marca, Tecnología y Proveedor sugieren los ya existentes, pero puedes escribir uno nuevo y se creará.",
     "4. Precios: solo el número (ej. 45,90). Sin símbolo de moneda.",
     "5. No cambies los encabezados de la fila 1.",
-    "6. Si un sensor ya existe en la app con el mismo nombre, se omite (no se duplica).",
+    "6. Si un dispositivo ya existe en la app con el mismo nombre, se omite (no se duplica).",
     "7. Si alguna fila tiene errores, no se importa nada: la app te indica qué filas corregir.",
     `8. Máximo ${MAX_IMPORT_ROWS} sensores por archivo.`,
-    "9. Los manuales PDF se adjuntan después, editando cada sensor.",
+    "9. Los manuales PDF se adjuntan después, editando cada dispositivo.",
   ].forEach((line) => instructions.addRow([line]));
   instructions.addRow([]);
   instructions.addRow(["Columna", "Descripción"]).font = { bold: true };
@@ -211,7 +211,7 @@ export async function parseSensorWorkbook(
     rows.push(raw);
   });
 
-  if (rows.length === 0) return { error: "El archivo no tiene sensores (la hoja está vacía)" };
+  if (rows.length === 0) return { error: "El archivo no tiene dispositivos (la hoja está vacía)" };
   if (rows.length > MAX_IMPORT_ROWS) {
     return { error: `Máximo ${MAX_IMPORT_ROWS} sensores por archivo (tiene ${rows.length})` };
   }

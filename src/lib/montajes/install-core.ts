@@ -48,7 +48,7 @@ export async function setItemInstalledCore(itemId: string, installed: boolean): 
   await db.update(montajeItems).set({ installedAt, updatedAt: new Date() }).where(eq(montajeItems.id, itemId));
 
   revalidateInstallPaths(existing.montajeId, existing.installToken);
-  return { success: installedAt ? "Sensor marcado como instalado" : "Sensor marcado como pendiente" };
+  return { success: installedAt ? "Dispositivo marcado como instalado" : "Dispositivo marcado como pendiente" };
 }
 
 export async function uploadInstalledPhotoCore(itemId: string, photo: File): Promise<InstallActionResult> {

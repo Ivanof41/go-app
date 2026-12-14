@@ -1,6 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accessories, brands, providers, sensors, technologies } from "@/db/schema";
+import { accessories, brands, providers, sensorStock, sensors, technologies } from "@/db/schema";
 
 export async function listBrands() {
   return db.select({ id: brands.id, name: brands.name }).from(brands).orderBy(asc(brands.name));
@@ -94,3 +94,22 @@ export async function getSensorById(id: string) {
   return row ?? null;
 }
 
+
+// Unidades en stock por dispositivo o accesorio, sumando todas las zonas. Se usa para
+// mostrar "(N)" junto a cada opción al añadir un dispositivo a un montaje (13/12/2026).
+export async function getStockQuantityByItem() {
+  const rows = await db
+    .select({
+      sensorId: sensorStock.sensorId,
+      accessoryId: sensorStock.accessoryId,
+      quantity: sql<number>`sum(${sensorStock.quantity})::int`,
+    })
+    .from(sensorStock)
+    .groupBy(sensorStock.sensorId, sensorStock.accessoryId);
+  const byId = new Map<string, number>();
+  for (const r of rows) {
+    const id = r.sensorId ?? r.accessoryId;
+    if (id) byId.set(id, Number(r.quantity));
+  }
+  return byId;
+}

@@ -76,7 +76,7 @@ export function InstallLinkModal({
     <Modal onClose={onClose}>
       <h3 className="text-base font-semibold text-c24-navy">Enlace para el técnico</h3>
       <p className="mt-1 text-sm text-c24-text-muted">
-        Mandaselo por WhatsApp — desde ahí puede marcar los sensores instalados y subir fotos, sin necesitar cuenta.
+        Mandaselo por WhatsApp — desde ahí puede marcar los dispositivos instalados y subir fotos, sin necesitar cuenta.
       </p>
 
       <div className="mt-4 flex flex-col gap-3">

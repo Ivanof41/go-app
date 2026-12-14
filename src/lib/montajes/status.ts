@@ -16,7 +16,7 @@ export function statusFor(
       label: "Preparado",
       className: "bg-c24-border text-c24-navy",
       icon: PackageCheck,
-      note: itemCount === 0 ? "(sin sensores todavía)" : undefined,
+      note: itemCount === 0 ? "(sin dispositivos todavía)" : undefined,
     };
   }
   if (itemCount > 0 && installedCount >= itemCount) {

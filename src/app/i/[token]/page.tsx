@@ -48,7 +48,7 @@ export default async function PublicInstalacionPage({ params }: { params: Promis
 
             {items.length === 0 ? (
               <Card dashed className="flex flex-col items-center gap-1 py-12 text-center">
-                <p className="text-sm text-white/60">Todavía no hay sensores cargados para este montaje.</p>
+                <p className="text-sm text-white/60">Todavía no hay dispositivos cargados para este montaje.</p>
               </Card>
             ) : (
               <PublicInstallChecklist token={token} items={items} />
