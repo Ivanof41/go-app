@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { IconSelect } from "@/components/ui/IconSelect";
 import { getSensorTypeIcon } from "@/lib/inventario/sensor-types";
-import { huecoLabel, huecoRows } from "@/lib/inventario/shelves";
+import { huecoLabel, huecoRows, locationLabel, resolveSlot, slotsFor } from "@/lib/inventario/shelves";
 import { addStockAction } from "@/app/(protected)/inventario/zonas/actions";
 import { clsx } from "@/lib/clsx";
 import type { ShelfZone } from "@/components/inventario/Shelving";
@@ -35,11 +35,14 @@ export function AddStockModal({
   const [itemId, setItemId] = useState(optionsForKind[0]?.id ?? "");
   const [zoneId, setZoneId] = useState("");
   const [row, setRow] = useState<string>("");
+  const [slot, setSlot] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startSave] = useTransition();
 
   const zone = zones.find((z) => z.id === zoneId) ?? null;
+  const rowSlots = zone && row !== "" ? slotsFor(zone.shelfSlots, Number(row)) : [];
+  const chosenSlot = rowSlots.length > 0 ? resolveSlot(rowSlots, slot) : "";
 
   function handleKindChange(next: Kind) {
     setKind(next);
@@ -58,7 +61,14 @@ export function AddStockModal({
       return;
     }
     startSave(async () => {
-      const result = await addStockAction({ kind, itemId, zoneId: zone.id, row: Number(row), quantity: amount });
+      const result = await addStockAction({
+        kind,
+        itemId,
+        zoneId: zone.id,
+        row: Number(row),
+        slot: chosenSlot,
+        quantity: amount,
+      });
       if (result?.error) {
         setError(result.error);
         return;
@@ -72,7 +82,7 @@ export function AddStockModal({
       <Modal onClose={onClose}>
         <h3 className="text-base font-semibold text-c24-navy">Agregar stock</h3>
         <p className="mt-3 text-sm text-c24-text-muted">
-          Todavía no hay sensores ni accesorios registrados. Crea uno primero en Inventario → Sensores.
+          Todavía no hay dispositivos ni accesorios registrados. Crea uno primero en Inventario → Dispositivos.
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button type="button" variant="ghost" fullWidth={false} onClick={onClose}>
@@ -82,7 +92,7 @@ export function AddStockModal({
             href="/inventario/sensores"
             className="rounded-md bg-c24-navy px-4 py-2.5 text-sm font-medium text-white transition hover:bg-c24-teal-dark"
           >
-            Ir a Sensores
+            Ir a Dispositivos
           </Link>
         </div>
       </Modal>
@@ -92,7 +102,13 @@ export function AddStockModal({
   const selectedItem = optionsForKind.find((o) => o.id === itemId);
   const already =
     zone && row !== ""
-      ? zone.stock.find((st) => st.row === Number(row) && st.kind === kind && st.itemId === itemId)?.quantity ?? 0
+      ? zone.stock.find(
+          (st) =>
+            st.row === Number(row) &&
+            resolveSlot(rowSlots, st.slot) === chosenSlot &&
+            st.kind === kind &&
+            st.itemId === itemId,
+        )?.quantity ?? 0
       : 0;
   const amount = Number(quantity);
 
@@ -117,13 +133,14 @@ export function AddStockModal({
                     kind === k ? "bg-c24-navy text-white" : "text-c24-text-muted hover:text-c24-navy",
                   )}
                 >
-                  {k === "sensor" ? "Sensor" : "Accesorio"}
+                  {k === "sensor" ? "Dispositivo" : "Accesorio"}
                 </button>
               ))}
             </div>
           )}
           <IconSelect
             id="add-item"
+            searchable
             options={optionsForKind.map((o) => ({ value: o.id, label: o.name, icon: getSensorTypeIcon(o.type) }))}
             value={itemId}
             onChange={setItemId}
@@ -141,6 +158,7 @@ export function AddStockModal({
                   onClick={() => {
                     setZoneId(z.id);
                     setRow("0"); // Balda 1 por defecto: toda zona tiene al menos una balda.
+                    setSlot("");
                   }}
                 >
                   {z.name}
@@ -155,8 +173,33 @@ export function AddStockModal({
                 {huecoRows(zone).map((r) => {
                   const count = zone.stock.filter((st) => st.row === r).reduce((sum, st) => sum + st.quantity, 0);
                   return (
-                    <ChipButton key={r} active={String(r) === row} onClick={() => setRow(String(r))}>
+                    <ChipButton
+                      key={r}
+                      active={String(r) === row}
+                      onClick={() => {
+                        setRow(String(r));
+                        setSlot("");
+                      }}
+                    >
                       {huecoLabel(zone, r)}
+                      <span className="ml-1.5 text-xs opacity-60">{count} uds</span>
+                    </ChipButton>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {zone && rowSlots.length > 1 && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-c24-text-muted">Casilla</span>
+              <div className="flex flex-wrap gap-2">
+                {rowSlots.map((s, i) => {
+                  const count = zone.stock
+                    .filter((st) => st.row === Number(row) && resolveSlot(rowSlots, st.slot) === s.id)
+                    .reduce((sum, st) => sum + st.quantity, 0);
+                  return (
+                    <ChipButton key={s.id || "default"} active={s.id === chosenSlot} onClick={() => setSlot(s.id)}>
+                      {s.label.trim() || `Casilla ${i + 1}`}
                       <span className="ml-1.5 text-xs opacity-60">{count} uds</span>
                     </ChipButton>
                   );
@@ -209,7 +252,7 @@ export function AddStockModal({
             Se añadirán <span className="font-semibold">{amount} uds</span> de{" "}
             <span className="font-semibold">{selectedItem.name}</span> en{" "}
             <span className="font-semibold">
-              {zone.name} — {huecoLabel(zone, Number(row))}
+              {zone.name} — {locationLabel(zone, Number(row), chosenSlot)}
             </span>
             {already > 0 && <> (quedarán {already + amount})</>}.
           </p>

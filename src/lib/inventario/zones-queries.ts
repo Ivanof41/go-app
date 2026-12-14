@@ -8,13 +8,14 @@ export async function getZonesWithStock() {
   // Una celda de sensor_stock referencia un sensor O un accesorio (nunca los dos) —
   // por eso los dos leftJoin en vez de un innerJoin como antes, y por eso el mapeo de
   // abajo arma una forma unificada ({kind, itemId, itemName, ...}) en vez de dejar que
-  // cada consumidor (Shelving, HuecoModal) tenga que fijarse cuál de los dos vino lleno.
+  // cada consumidor (Shelving, BaldaModal) tenga que fijarse cuál de los dos vino lleno.
   const stockRows = await db
     .select({
       id: sensorStock.id,
       zoneId: sensorStock.zoneId,
       quantity: sensorStock.quantity,
       row: sensorStock.row,
+      slot: sensorStock.slot,
       sensorId: sensorStock.sensorId,
       accessoryId: sensorStock.accessoryId,
       sensorName: sensors.name,
@@ -76,6 +77,7 @@ export async function getZonesWithStock() {
       zoneId: row.zoneId,
       quantity: row.quantity,
       row: row.row,
+      slot: row.slot,
       kind: (isSensor ? "sensor" : "accessory") as "sensor" | "accessory",
       itemId: (isSensor ? row.sensorId : row.accessoryId)!,
       itemName: (isSensor ? row.sensorName : row.accessoryName)!,

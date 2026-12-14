@@ -3,32 +3,43 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { Card } from "@/components/ui/Card";
 import { ShelfLegend, Shelving, groupByFurniture, type ShelfZone } from "@/components/inventario/Shelving";
-import { HuecoModal } from "@/components/inventario/HuecoModal";
+import { BaldaModal } from "@/components/inventario/BaldaModal";
 import { StockTotalsTable } from "@/components/inventario/StockTotalsTable";
 import { formatEuro } from "@/lib/inventario/format";
+import { resolveSlot, slotsFor } from "@/lib/inventario/shelves";
 import { clsx } from "@/lib/clsx";
 import { moveStockAction } from "@/app/(protected)/inventario/zonas/actions";
 import type { StockTotalRow } from "@/lib/inventario/stock-totals";
 
 type ItemOption = { id: string; name: string; type: string };
-type Move = { stockId: string; zoneId: string; row: number };
+type Move = { stockId: string; zoneId: string; row: number; slot: string };
 
-// Misma lógica que moveStockAction (mover, o sumar si el hueco destino ya tiene ese ítem),
-// aplicada en el cliente para que la caja cambie de hueco apenas se suelta en vez de
-// esperar el ida y vuelta al servidor.
+// Misma lógica que moveStockAction (mover, o sumar si la casilla destino ya tiene ese
+// ítem), aplicada en el cliente para que la caja cambie de sitio apenas se suelta en vez
+// de esperar el ida y vuelta al servidor.
 function applyMove(zones: ShelfZone[], move: Move): ShelfZone[] {
   const source = zones.flatMap((z) => z.stock).find((s) => s.id === move.stockId);
-  if (!source || (source.zoneId === move.zoneId && source.row === move.row)) return zones;
-  const target = zones
-    .find((z) => z.id === move.zoneId)
-    ?.stock.find((s) => s.row === move.row && s.kind === source.kind && s.itemId === source.itemId);
+  const targetZone = zones.find((z) => z.id === move.zoneId);
+  if (!source || !targetZone) return zones;
+  const slots = slotsFor(targetZone.shelfSlots, move.row);
+  const slot = resolveSlot(slots, move.slot);
+  const sourceSlot = resolveSlot(slotsFor(zones.find((z) => z.id === source.zoneId)?.shelfSlots, source.row), source.slot);
+  if (source.zoneId === move.zoneId && source.row === move.row && sourceSlot === slot) return zones;
+  const target = targetZone.stock.find(
+    (s) =>
+      s !== source &&
+      s.row === move.row &&
+      resolveSlot(slots, s.slot) === slot &&
+      s.kind === source.kind &&
+      s.itemId === source.itemId,
+  );
 
   return zones.map((zone) => {
     let stock = zone.stock.filter((s) => s !== source);
     if (zone.id === move.zoneId) {
       stock = target
         ? stock.map((s) => (s === target ? { ...s, quantity: s.quantity + source.quantity } : s))
-        : [...stock, { ...source, zoneId: move.zoneId, row: move.row }];
+        : [...stock, { ...source, zoneId: move.zoneId, row: move.row, slot }];
     }
     return { ...zone, stock };
   });
@@ -61,11 +72,11 @@ export function StockTabs({
   const totalProfit = totalSale - totalCost;
   const hasStock = stockTotals.length > 0;
 
-  function handleMoveItem(stockId: string, zoneId: string, row: number) {
+  function handleMoveItem(stockId: string, zoneId: string, row: number, slot: string) {
     setMoveError(null);
     startMove(async () => {
-      addOptimisticMove({ stockId, zoneId, row });
-      const result = await moveStockAction({ id: stockId, zoneId, row });
+      addOptimisticMove({ stockId, zoneId, row, slot });
+      const result = await moveStockAction({ id: stockId, zoneId, row, slot });
       if (result?.error) setMoveError(result.error);
     });
   }
@@ -158,7 +169,7 @@ export function StockTabs({
       </div>
 
       {openHueco && huecoZone && (
-        <HuecoModal
+        <BaldaModal
           key={`${openHueco.zoneId}-${openHueco.row}`}
           zone={huecoZone}
           row={openHueco.row}

@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { StockItemModal, type StockLocation } from "@/components/inventario/StockItemModal";
 import { removeItemStockAction } from "@/app/(protected)/inventario/zonas/actions";
-import { huecoLabel } from "@/lib/inventario/shelves";
+import { locationLabel, type ShelfSlots } from "@/lib/inventario/shelves";
 import { getSensorTypeIcon, getSensorTypeLabel } from "@/lib/inventario/sensor-types";
 import { formatEuro } from "@/lib/inventario/format";
 import { clsx } from "@/lib/clsx";
@@ -27,7 +27,8 @@ const COLUMNS: { key: SortKey; label: string }[] = [
 type ZoneForLocations = {
   name: string;
   rowLabels: string[] | null;
-  stock: { id: string; row: number; kind: "sensor" | "accessory"; itemId: string; quantity: number }[];
+  shelfSlots: ShelfSlots;
+  stock: { id: string; row: number; slot: string; kind: "sensor" | "accessory"; itemId: string; quantity: number }[];
 };
 
 export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones: ZoneForLocations[] }) {
@@ -46,7 +47,7 @@ export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones
         .map((s) => ({
           id: s.id,
           zoneName: zone.name,
-          huecoName: huecoLabel(zone, s.row),
+          huecoName: locationLabel(zone, s.row, s.slot),
           quantity: s.quantity,
         })),
     );
@@ -98,7 +99,7 @@ export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones
   return (
     <div className="mt-8">
       <h2 className="text-xs font-semibold tracking-wide text-c24-text-muted uppercase">
-        Total por sensor/accesorio (todas las zonas)
+        Total por dispositivo/accesorio (todas las zonas)
       </h2>
       <div className="-mx-3 mt-3 overflow-x-auto">
         <table className="w-full text-sm">
@@ -150,7 +151,7 @@ export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-c24-navy">{row.itemName}</td>
-                  <td className="px-3 py-2.5 text-c24-navy">{row.kind === "sensor" ? "Sensor" : "Accesorio"}</td>
+                  <td className="px-3 py-2.5 text-c24-navy">{row.kind === "sensor" ? "Dispositivo" : "Accesorio"}</td>
                   <td className="px-3 py-2.5 text-c24-navy">{row.quantity}</td>
                   <td className="px-3 py-2.5 text-c24-navy">{row.zoneCount}</td>
                   <td className="px-3 py-2.5 text-c24-navy">{formatEuro(row.purchasePrice)}</td>
@@ -199,7 +200,7 @@ export function StockTotalsTable({ rows, zones }: { rows: StockTotalRow[]; zones
       {deleteTarget && (
         <ConfirmDialog
           title="Eliminar stock"
-          description={`¿Quitar las ${deleteTarget.quantity} uds de "${deleteTarget.itemName}" de todas las zonas? El sensor/accesorio sigue existiendo en el catálogo.`}
+          description={`¿Quitar las ${deleteTarget.quantity} uds de "${deleteTarget.itemName}" de todas las zonas? El dispositivo/accesorio sigue existiendo en el catálogo.`}
           isPending={isDeleting}
           error={deleteError}
           onConfirm={handleConfirmDelete}

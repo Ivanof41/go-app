@@ -6,7 +6,7 @@ import { clsx } from "@/lib/clsx";
 type ModalProps = {
   onClose: () => void;
   children: ReactNode;
-  size?: "sm" | "lg" | "xl" | "2xl";
+  size?: "sm" | "lg" | "xl" | "2xl" | "full";
 };
 
 const SIZES = {
@@ -14,6 +14,7 @@ const SIZES = {
   lg: "max-w-lg",
   xl: "max-w-2xl",
   "2xl": "max-w-4xl",
+  full: "max-w-6xl",
 } as const;
 
 export function Modal({ onClose, children, size = "sm" }: ModalProps) {

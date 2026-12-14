@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -92,6 +93,12 @@ export const zones = pgTable("zones", {
   // Nombres opcionales por balda (índice = número de fila, 0-indexado). Un elemento
   // ausente o vacío ("") significa "sin nombre propio" — se muestra "Balda N" en su lugar.
   rowLabels: varchar("row_labels", { length: 100 }).array(),
+  // División de cada hueco en casillas, por número de fila ("-1" = parte de arriba):
+  // [{ id, label, size }] donde size es el ancho relativo. Un hueco sin entrada (o con
+  // una sola casilla sin nombre) es "toda la balda", como antes de existir las casillas.
+  // El id es estable (no la posición) para que borrar o reordenar casillas no mueva el
+  // stock de sitio; la primera casilla de un hueco usa id "" (ver lib/inventario/shelves.ts).
+  shelfSlots: jsonb("shelf_slots").$type<Record<string, { id: string; label: string; size: number }[]>>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -274,17 +281,19 @@ export const sensorStock = pgTable(
       .references(() => zones.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull().default(0),
     // Hueco de la zona: 0..rows-1 son las baldas (de arriba abajo) y -1 la parte de
-    // arriba del mueble. Un hueco admite varios ítems, pero cada sensor/accesorio aparece
-    // una sola vez por hueco (sus unidades se suman en la misma fila) — de ahí los dos
-    // índices únicos de abajo; NULL nunca choca en un índice único, así que una fila de
-    // accesorio no pelea con una de sensor en el índice del otro.
+    // arriba del mueble. `slot` es la casilla dentro del hueco (id de zones.shelfSlots;
+    // "" = la primera / toda la balda). Una casilla admite varios ítems, pero cada
+    // sensor/accesorio aparece una sola vez por casilla (sus unidades se suman en la misma
+    // fila) — de ahí los dos índices únicos de abajo; NULL nunca choca en un índice único,
+    // así que una fila de accesorio no pelea con una de sensor en el índice del otro.
     row: integer("row").notNull(),
+    slot: varchar("slot", { length: 16 }).notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("sensor_stock_zone_row_sensor_unique").on(table.zoneId, table.row, table.sensorId),
-    uniqueIndex("sensor_stock_zone_row_accessory_unique").on(table.zoneId, table.row, table.accessoryId),
+    uniqueIndex("sensor_stock_zone_slot_sensor_unique").on(table.zoneId, table.row, table.slot, table.sensorId),
+    uniqueIndex("sensor_stock_zone_slot_accessory_unique").on(table.zoneId, table.row, table.slot, table.accessoryId),
     check("sensor_stock_quantity_non_negative", sql`${table.quantity} >= 0`),
     check(
       "sensor_stock_exactly_one_item",

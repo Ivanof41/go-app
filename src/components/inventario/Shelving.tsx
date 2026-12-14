@@ -1,6 +1,6 @@
 "use client";
 
-import { createElement, useRef, useState, useTransition } from "react";
+import { createElement, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Plus } from "lucide-react";
 import {
@@ -10,7 +10,7 @@ import {
   getSensorTypeLabel,
 } from "@/lib/inventario/sensor-types";
 import { formatEuro } from "@/lib/inventario/format";
-import { TOP_ROW, huecoLabel } from "@/lib/inventario/shelves";
+import { TOP_ROW, huecoLabel, resolveSlot, slotsFor, type ShelfSlot, type ShelfSlots } from "@/lib/inventario/shelves";
 import { renameZoneRowAction } from "@/app/(protected)/inventario/zonas/actions";
 import { clsx } from "@/lib/clsx";
 
@@ -18,6 +18,7 @@ export type ShelfItem = {
   id: string;
   zoneId: string;
   row: number;
+  slot: string;
   kind: "sensor" | "accessory";
   itemId: string;
   itemName: string;
@@ -38,10 +39,11 @@ export type ShelfZone = {
   rows: number;
   hasTop: boolean;
   rowLabels: string[] | null;
+  shelfSlots: ShelfSlots;
   stock: ShelfItem[];
 };
 
-const DRAG_TYPE = "application/x-c24-stock-item";
+export const DRAG_TYPE = "application/x-c24-stock-item";
 
 // Agrupa las zonas en muebles: las que comparten `furniture` van juntas (en su orden de
 // zona) y cada zona sin mueble es un mueble de un solo módulo.
@@ -86,7 +88,7 @@ export function Shelving({
   title: string | null;
   modules: ShelfZone[];
   onOpenHueco: (zone: ShelfZone, row: number) => void;
-  onMoveItem: (stockId: string, zoneId: string, row: number) => void;
+  onMoveItem: (stockId: string, zoneId: string, row: number, slot: string) => void;
 }) {
   const anyTop = modules.some((m) => m.hasTop);
   const maxRows = Math.max(...modules.map((m) => m.rows));
@@ -127,7 +129,7 @@ export function Shelving({
                   row={row}
                   items={zone.stock.filter((s) => s.row === row)}
                   onOpen={() => onOpenHueco(zone, row)}
-                  onDropItem={(stockId) => onMoveItem(stockId, zone.id, row)}
+                  onDropItem={(stockId, slot) => onMoveItem(stockId, zone.id, row, slot)}
                 />
               );
             }),
@@ -173,6 +175,80 @@ function ShelfBoard() {
   );
 }
 
+// Alto fijo del área de cajas de cada hueco: la estantería mide siempre lo mismo y son
+// las cajas las que se achican cuando un hueco se llena (en vez de crecer la balda).
+const BOX_AREA_HEIGHT = 96;
+const BOX_GAP = 6;
+const MIN_BOX_WIDTH = 56;
+
+type BoxSize = "full" | "compact" | "mini" | "tile";
+
+// Cuántas columnas/filas usar según cuántos ítems hay y el ancho disponible (una casilla
+// estrecha admite menos columnas), priorizando cajas anchas — que el nombre se lea —
+// antes que muchas columnas. Lo que no entre en el alto fijo hace scroll.
+function boxLayout(count: number, width: number, height: number) {
+  const preferred = count <= 1 ? 1 : count <= 6 ? 2 : count <= 9 ? 3 : 4;
+  const maxCols = Math.max(1, Math.floor((width + BOX_GAP) / (MIN_BOX_WIDTH + BOX_GAP)));
+  const cols = Math.min(preferred, maxCols);
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const fit = Math.floor((height - BOX_GAP * (rows - 1)) / rows);
+  const cellWidth = (width - BOX_GAP * (cols - 1)) / cols;
+  let size: BoxSize = rows === 1 && fit >= 56 ? "full" : rows <= 2 && fit >= 36 ? "compact" : "mini";
+  // Casilla estrecha: el nombre no entra ni recortado de forma reconocible, así que la caja
+  // pasa a ícono + unidades (el nombre completo sigue en el tooltip).
+  if (size !== "mini" && cellWidth < 72) size = "tile";
+  return {
+    cols,
+    rows,
+    size,
+    rowHeight: size === "full" || (size === "tile" && rows === 1) ? Math.min(60, fit) : Math.max(fit, 24),
+    showLabel: cellWidth >= 70,
+    overflows: rows * (Math.max(fit, 24) + BOX_GAP) > height + BOX_GAP,
+  };
+}
+
+function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(240);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+// Cajas de una casilla (o de toda la balda si no está dividida) en una rejilla de alto
+// fijo. Exportado para que el modal ampliado de la balda use el mismo dibujo.
+export function BoxGrid({ items, height, maxBoxWidth = 124 }: { items: ShelfItem[]; height: number; maxBoxWidth?: number }) {
+  const [ref, width] = useElementWidth<HTMLDivElement>();
+  const layout = boxLayout(items.length, width, height);
+  return (
+    <div
+      ref={ref}
+      className={clsx(
+        "grid w-full",
+        // Pegadas a la balda (abajo) salvo que haya scroll: con content-end y overflow,
+        // la fila de arriba quedaría fuera y no se podría llegar a ella.
+        layout.overflows ? "content-start overflow-y-auto pt-0.5 pr-1" : "content-end",
+      )}
+      style={{
+        height,
+        gap: BOX_GAP,
+        // Con 1-2 columnas la caja no pasa de su ancho normal; con más, se reparten el ancho.
+        gridTemplateColumns: `repeat(${layout.cols}, minmax(0, ${layout.cols <= 2 ? `${maxBoxWidth}px` : "1fr"}))`,
+        gridAutoRows: layout.rowHeight,
+      }}
+    >
+      {items.map((item) => (
+        <ItemBox key={item.id} item={item} size={layout.size} showLabel={layout.showLabel} />
+      ))}
+    </div>
+  );
+}
+
 function Hueco({
   zone,
   row,
@@ -184,10 +260,12 @@ function Hueco({
   row: number;
   items: ShelfItem[];
   onOpen: () => void;
-  onDropItem: (stockId: string) => void;
+  onDropItem: (stockId: string, slot: string) => void;
 }) {
-  const [dropTarget, setDropTarget] = useState(false);
   const isTop = row === TOP_ROW;
+  const slots = slotsFor(zone.shelfSlots, row);
+  const divided = slots.length > 1;
+  const anyLabel = divided && slots.some((s) => s.label.trim());
 
   return (
     <div className="flex flex-col">
@@ -201,28 +279,11 @@ function Hueco({
             onOpen();
           }
         }}
-        onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          if (!dropTarget) setDropTarget(true);
-        }}
-        onDragLeave={(e) => {
-          // Solo al salir del hueco de verdad, no al pasar por encima de una caja hija.
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(false);
-        }}
-        onDrop={(e) => {
-          setDropTarget(false);
-          const stockId = e.dataTransfer.getData(DRAG_TYPE);
-          if (!stockId) return;
-          e.preventDefault();
-          onDropItem(stockId);
-        }}
+        title="Abrir la balda"
         className={clsx(
-          "group relative flex min-h-24 cursor-pointer flex-col gap-1.5 px-2.5 pt-1.5 pb-1.5 outline-none transition",
+          "group relative flex cursor-pointer flex-col gap-1.5 px-2.5 pt-1.5 pb-1.5 outline-none transition hover:bg-white/50 focus-visible:bg-white/50",
           // Los laterales del mueble: la parte de arriba queda por encima de ellos.
           !isTop && "border-x-[6px] border-white shadow-[0_0_0_1px_rgba(0,60,91,0.08)]",
-          dropTarget ? "bg-c24-teal/15" : "hover:bg-white/50 focus-visible:bg-white/50",
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -233,18 +294,87 @@ function Hueco({
             aria-hidden
           />
         </div>
-        <div className="flex flex-1 flex-wrap content-end items-end gap-1.5">
-          {items.map((item) => (
-            <ItemBox key={item.id} item={item} />
+        <div className="flex gap-1" style={{ height: BOX_AREA_HEIGHT }}>
+          {slots.map((slot, i) => (
+            <SlotArea
+              key={slot.id || "default"}
+              slot={slot}
+              index={i}
+              divided={divided}
+              showLabel={anyLabel}
+              items={items.filter((it) => resolveSlot(slots, it.slot) === slot.id)}
+              onDropItem={(stockId) => onDropItem(stockId, slot.id)}
+            />
           ))}
-          {items.length === 0 && (
+        </div>
+      </div>
+      <ShelfBoard />
+    </div>
+  );
+}
+
+// Una casilla de la balda en la vista general: zona donde soltar cajas, con su propia
+// rejilla. Las casillas de una balda dividida se separan con un tabique blanco.
+function SlotArea({
+  slot,
+  index,
+  divided,
+  showLabel,
+  items,
+  onDropItem,
+}: {
+  slot: ShelfSlot;
+  index: number;
+  divided: boolean;
+  showLabel: boolean;
+  items: ShelfItem[];
+  onDropItem: (stockId: string) => void;
+}) {
+  const [dropTarget, setDropTarget] = useState(false);
+  const labelHeight = showLabel ? 13 : 0;
+
+  return (
+    <div
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        if (!dropTarget) setDropTarget(true);
+      }}
+      onDragLeave={(e) => {
+        // Solo al salir de la casilla de verdad, no al pasar por encima de una caja hija.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(false);
+      }}
+      onDrop={(e) => {
+        setDropTarget(false);
+        const stockId = e.dataTransfer.getData(DRAG_TYPE);
+        if (!stockId) return;
+        e.preventDefault();
+        onDropItem(stockId);
+      }}
+      style={{ flexGrow: slot.size, flexBasis: 0 }}
+      className={clsx(
+        "flex min-w-0 flex-col rounded-sm transition",
+        divided && index > 0 && "border-l-[3px] border-white pl-1",
+        dropTarget && "bg-c24-teal/15",
+      )}
+    >
+      {showLabel && (
+        <span className="h-[13px] overflow-hidden text-[9px] leading-[13px] font-semibold tracking-wide whitespace-nowrap text-c24-text-muted uppercase">
+          {slot.label.trim() || `Casilla ${index + 1}`}
+        </span>
+      )}
+      {items.length > 0 ? (
+        <BoxGrid items={items} height={BOX_AREA_HEIGHT - labelHeight} />
+      ) : (
+        <div className="flex flex-1 items-end">
+          {!divided && (
             <span className="pb-1 text-xs text-c24-text-muted/60 opacity-0 transition group-hover:opacity-100">
               Vacío · clic para añadir
             </span>
           )}
         </div>
-      </div>
-      <ShelfBoard />
+      )}
     </div>
   );
 }
@@ -343,7 +473,15 @@ export function shortLabel(name: string) {
   return label || base.slice(0, TOKEN_MAX);
 }
 
-function ItemBox({ item }: { item: ShelfItem }) {
+export function ItemBox({
+  item,
+  size,
+  showLabel = true,
+}: {
+  item: ShelfItem;
+  size: BoxSize;
+  showLabel?: boolean;
+}) {
   const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [tooltipPos, setTooltipPos] = useState<{ top: number; left: number } | null>(null);
@@ -359,10 +497,12 @@ function ItemBox({ item }: { item: ShelfItem }) {
 
   return (
     <>
-      {/* Todas las cajas miden lo mismo (124×60): arriba ícono + tecnología, abajo el
-          nombre corto en hasta 2 líneas. El color sale de la categoría del ítem. div y no
-          <button>: Firefox no deja arrastrar botones. El clic sube hasta el hueco y abre
-          su modal. */}
+      {/* La caja ocupa la celda que le da el hueco (huecoLayout) y muestra más o menos
+          según el tamaño: "full" (124×60) ícono + tecnología y nombre en 2 líneas;
+          "compact" nombre en 1 línea + tecnología; "mini" ícono, nombre y unidades en una
+          sola línea. El texto que no entra se recorta, sin "…" — el nombre completo va en
+          el tooltip. El color sale de la categoría. div y no <button>: Firefox no deja
+          arrastrar botones. El clic sube hasta el hueco y abre su modal. */}
       <div
         ref={ref}
         draggable
@@ -376,23 +516,71 @@ function ItemBox({ item }: { item: ShelfItem }) {
         }}
         onDragEnd={() => setDragging(false)}
         className={clsx(
-          "relative flex h-[60px] w-[124px] shrink-0 cursor-grab flex-col gap-1 rounded-md border px-2 pt-1.5 pb-1 shadow-[0_1px_0_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing",
+          "relative flex h-full w-full min-w-0 cursor-grab rounded-md border shadow-[0_1px_0_rgba(0,0,0,0.08)] transition hover:-translate-y-0.5 hover:shadow-md active:cursor-grabbing",
+          size === "full" && "flex-col gap-1 px-2 pt-1.5 pb-1",
+          size === "compact" && "flex-col justify-center gap-0.5 px-2",
+          size === "mini" && "items-center gap-1 rounded pr-1 pl-1.5",
+          size === "tile" && "flex-col items-center justify-center gap-1 px-0.5",
           family.box,
           dragging && "opacity-40",
         )}
       >
-        <div className="flex h-4 items-center gap-1.5 pr-3">
-          {createElement(getSensorTypeIcon(item.itemType), { className: "h-3.5 w-3.5 shrink-0", strokeWidth: 2 })}
-          {subtitle && (
-            <span className="overflow-hidden text-[10px] font-medium whitespace-nowrap opacity-75">{subtitle}</span>
-          )}
-        </div>
-        <span className="h-[28px] overflow-hidden text-[11px] leading-[14px] font-semibold break-words">
-          {shortLabel(item.itemName)}
-        </span>
-        <span className="absolute -top-2 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-c24-navy px-1 text-[10px] font-semibold text-white">
-          {item.quantity}
-        </span>
+        {size === "full" && (
+          <>
+            <div className="flex h-4 items-center gap-1.5 pr-3">
+              {createElement(getSensorTypeIcon(item.itemType), { className: "h-3.5 w-3.5 shrink-0", strokeWidth: 2 })}
+              {subtitle && (
+                <span className="overflow-hidden text-[10px] font-medium whitespace-nowrap opacity-75">{subtitle}</span>
+              )}
+            </div>
+            <span className="h-[28px] overflow-hidden text-[11px] leading-[14px] font-semibold break-words">
+              {shortLabel(item.itemName)}
+            </span>
+          </>
+        )}
+        {size === "compact" && (
+          <>
+            <div className="flex min-w-0 items-center gap-1 pr-2.5">
+              {createElement(getSensorTypeIcon(item.itemType), { className: "h-3 w-3 shrink-0", strokeWidth: 2 })}
+              <span className="overflow-hidden text-[11px] leading-tight font-semibold whitespace-nowrap">
+                {shortLabel(item.itemName)}
+              </span>
+            </div>
+            {subtitle && (
+              <span className="overflow-hidden text-[10px] leading-tight font-medium whitespace-nowrap opacity-75">
+                {subtitle}
+              </span>
+            )}
+          </>
+        )}
+        {size === "mini" && (
+          <>
+            {createElement(getSensorTypeIcon(item.itemType), { className: "h-3 w-3 shrink-0", strokeWidth: 2 })}
+            {/* Con 4 columnas no entra nada reconocible: solo ícono + unidades. */}
+            <span className="min-w-0 flex-1 overflow-hidden text-[10px] font-semibold tracking-tight whitespace-nowrap">
+              {showLabel && shortLabel(item.itemName)}
+            </span>
+            <span className="shrink-0 rounded bg-white/70 px-1 text-[10px] leading-4 font-bold">{item.quantity}</span>
+          </>
+        )}
+        {size === "tile" && (
+          <>
+            {createElement(getSensorTypeIcon(item.itemType), { className: "h-4 w-4 shrink-0", strokeWidth: 2 })}
+            <span className="rounded bg-white/70 px-1 text-[11px] leading-4 font-bold">{item.quantity}</span>
+          </>
+        )}
+        {(size === "full" || size === "compact") && (
+          <span
+            className={clsx(
+              "absolute flex items-center justify-center rounded-full bg-c24-navy px-1 font-semibold text-white",
+              size === "full"
+                ? "-top-2 -right-2 h-[18px] min-w-[18px] text-[10px]"
+                : "-top-1.5 -right-1.5 h-4 min-w-4 text-[9px]",
+            )}
+          >
+            {item.quantity}
+          </span>
+        )}
       </div>
 
       {tooltipPos &&
